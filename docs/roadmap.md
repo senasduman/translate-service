@@ -1,0 +1,198 @@
+# Learning and Implementation Roadmap
+
+This roadmap is intentionally organized around learning outcomes. A milestone is
+complete only when its concepts can be explained, its behavior is tested, and
+its trade-offs are documented.
+
+## Milestone 0 — Architecture and local tooling
+
+### Learn
+
+- Dependency inversion and clean-architecture boundaries.
+- Python packaging with `uv` and reproducible lock files.
+- Docker layers, multi-stage builds, and development containers.
+- Twelve-factor configuration and secret separation.
+
+### Build
+
+- Python project skeleton and strict configuration model.
+- Domain, application, infrastructure, and presentation packages.
+- Local PostgreSQL and Redis through Docker Compose.
+- `/health/live`, `/health/ready`, request IDs, and structured logs.
+- Initial migration and CI skeleton.
+
+### Exit criteria
+
+- Domain and application packages import no framework or vendor module.
+- The API starts locally from a documented command.
+- Missing required configuration fails at startup with a safe message.
+- Unit, type, and lint checks run locally and in CI.
+
+## Milestone 1 — Authentication fundamentals
+
+### Learn
+
+- Password hashing versus encryption.
+- Argon2id cost parameters and memory-constrained deployments.
+- JWT signatures, claims, expiry, and algorithm-confusion risks.
+- Refresh-token rotation, token families, replay detection, and transactions.
+- Browser cookie properties and CLI credential storage.
+
+### Build
+
+- User and refresh-session migrations and repositories.
+- Username/password registration protected by Turnstile.
+- Login with enumeration-resistant behavior.
+- Ed25519 access tokens and opaque refresh tokens.
+- Refresh rotation, reuse detection, logout, and Redis JTI denylist.
+- Web and CLI authentication contract tests.
+
+### Exit criteria
+
+- No raw password or refresh token is stored.
+- Concurrent refresh requests cannot both succeed.
+- Reusing a rotated token revokes its complete family.
+- Wrong JWT algorithm, issuer, audience, or time claims are rejected.
+
+## Milestone 2 — Gemini translation boundary
+
+### Learn
+
+- Gemini Developer API quotas and async SDK lifecycle.
+- System instructions versus user content.
+- JSON Schema structured output and its security limitations.
+- Provider adapters, timeouts, retries, and stable application errors.
+- Automatic language detection and BCP-47/ISO language-code trade-offs.
+
+### Build
+
+- `TranslationProvider` port and Gemini adapter.
+- Versioned request/response transport contracts.
+- Fixed server-created JSON envelope and immutable instruction.
+- Pydantic response schema with no additional properties.
+- Language allowlist, input size limits, output validation, and metadata events.
+- Mocked provider tests and opt-in live contract tests.
+
+### Exit criteria
+
+- Application tests run without a Gemini key.
+- Provider-specific exceptions never escape through the public API.
+- A malformed or extra-key model response is rejected.
+- No translation body reaches PostgreSQL or logs.
+
+## Milestone 3 — Cache, limits, and resilience
+
+### Learn
+
+- Cache keys, canonicalization, TTLs, and invalidation by version.
+- HMAC versus ordinary hashing and authenticated encryption with AES-GCM.
+- Token-bucket/sliding-window rate limits and distributed locks.
+- Cache stampedes, idempotent work, and fail-open versus fail-closed behavior.
+- Warm latency, provider latency, and cold-start measurement.
+
+### Build
+
+- HMAC cache keys and encrypted cache values.
+- Per-user and global provider budgets.
+- Rate-limit response headers and `Retry-After`.
+- Distributed request lock with cache recheck.
+- Bounded Gemini timeout and jittered retries.
+- Metadata-only usage endpoint and benchmark harness.
+
+### Exit criteria
+
+- An identical warm request does not call Gemini.
+- Concurrent identical misses cause only one provider call.
+- Redis contains no plaintext source or translation.
+- Cache hits and provider attempts consume the intended separate limits.
+- Warm performance is reported by a repeatable command, not an anecdote.
+
+## Milestone 4 — React demo
+
+### Learn
+
+- Same-origin deployment and browser authentication flows.
+- Keeping access tokens out of local storage.
+- API error modelling, loading states, and accessibility.
+- Content Security Policy requirements for a SPA and Turnstile.
+
+### Build
+
+- Registration, login, logout, and transparent refresh behavior.
+- Translation form with automatic language display and target selection.
+- Cache, latency, and daily-usage indicators.
+- Injection Lab with safe example payloads.
+- Cold-start and Gemini Free Tier privacy notices.
+- Responsive and keyboard-accessible UI.
+
+### Exit criteria
+
+- The browser stores no access token in persistent JavaScript storage.
+- Auth and translation flows pass Playwright tests.
+- Turnstile production and test keys are separated.
+- Web assets are built into and served from the API container.
+
+## Milestone 5 — CLI client
+
+### Learn
+
+- Designing a stable CLI contract over HTTP.
+- Standard input/output conventions and exit codes.
+- Secure local credential storage and non-interactive use.
+
+### Build
+
+- `login`, `logout`, `translate`, `languages`, and `usage` commands.
+- Direct text, stdin, and file input up to the API limit.
+- Refresh credential storage through OS keyring.
+- Translation-only stdout so the CLI can be composed with other tools;
+  diagnostics and metadata go to stderr.
+
+### Exit criteria
+
+- CLI does not import server application or infrastructure code.
+- Credentials are not written to plaintext configuration files.
+- Network and API failures have stable non-zero exit codes.
+- CLI tests require neither a live server nor OS keyring access.
+
+## Milestone 6 — Hardening and publication
+
+### Learn
+
+- CI security gates, dependency scanning, and container scanning.
+- Database migration behavior during deployment.
+- Free-tier cold starts, memory limits, quotas, and operational trade-offs.
+- Writing honest CV impact statements from measurements.
+
+### Build
+
+- Full unit, integration, API, web, CLI, and adversarial test suites.
+- Ruff, mypy, pytest coverage, Bandit, pip-audit, Gitleaks, and Trivy jobs.
+- Multi-stage production Dockerfile and `render.yaml`.
+- Neon, Upstash, Turnstile, Gemini, and Render environment setup guide.
+- Architecture diagrams, threat model, runbook, and measured benchmark report.
+- Live smoke test after a successful main-branch deployment.
+
+### Exit criteria
+
+- Core application branch coverage is at least 85%.
+- The live application recovers correctly from a documented cold start.
+- No payment method is attached to the free deployment path.
+- README links to the live demo, OpenAPI specification, security document, and
+  reproducible performance report.
+- CV bullets contain only observed features and measured results.
+
+## Suggested learning rhythm
+
+For each milestone:
+
+1. Read the linked primary documentation.
+2. Write down questions and expected behavior before implementation.
+3. Implement one vertical slice at a time.
+4. Add a unit or integration test with each behavior.
+5. Inspect the resulting database, Redis state, network request, or token rather
+   than treating the library as a black box.
+6. Record an ADR when a meaningful alternative is rejected.
+7. Refactor only after the behavior is protected by tests.
+8. Finish with a short note explaining what was learned and what remains risky.
+

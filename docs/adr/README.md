@@ -1,0 +1,18 @@
+# Architecture Decision Records
+
+Architecture Decision Records capture decisions that materially affect the
+system. They preserve the context and trade-offs so that future changes are made
+deliberately rather than by accident.
+
+Status values are `Proposed`, `Accepted`, `Superseded`, or `Rejected`.
+
+## Current records
+
+- [ADR-0001: Use Clean Architecture inside a modular monolith](0001-clean-architecture.md)
+- [ADR-0002: Keep translation behind a provider port](0002-translation-provider-port.md)
+- [ADR-0003: Persist translation metadata but not text](0003-metadata-only-persistence.md)
+- [ADR-0004: Implement first-party username authentication](0004-first-party-authentication.md)
+
+New ADRs use the next four-digit number and include context, decision,
+consequences, and alternatives considered.
+

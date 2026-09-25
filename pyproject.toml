@@ -55,6 +55,9 @@ markers = [
     "integration: live tests that require external services and credentials",
 ]
 
+[tool.mypy]
+plugins = ["pydantic.mypy"]
+
 [build-system]
 requires = ["uv_build>=0.12.3,<0.13"]
 build-backend = "uv_build"

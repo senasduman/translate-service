@@ -17,10 +17,10 @@ developers can run it, study the decisions behind it, contribute improvements,
 and use it as a practical learning resource.
 
 > [!WARNING]
-> **TranslaGuard is currently in the design and implementation-preparation
-> phase. It is not yet a working release and should not be deployed or used as a
-> security-critical service.** Features and commands described as planned or
-> target behavior below are not available yet.
+> **TranslaGuard is in early development and is not a working translation
+> release yet.** The HTTP process and liveness contract are runnable, but the
+> planned authentication, translation, caching, and hardening flows are not
+> complete. Do not deploy it as a security-critical service.
 
 ## Table of contents
 
@@ -77,10 +77,10 @@ The project has two complementary learning goals:
 | Security and threat model | Documented |
 | Learning roadmap | Documented |
 | Architecture decisions | Initial ADRs accepted |
-| Backend implementation | Experimental Ollaya decision slice implemented; core service not started |
-| Web application | Not started |
+| Backend implementation | HTTP foundation, PostgreSQL/Redis Compose, readiness checks, and experimental Ollaya decision slice implemented |
+| Web application | Vite/React scaffold created; product UI not started |
 | CLI | Not started |
-| Automated verification | Not started |
+| Automated verification | Unit and HTTP contract tests, Ruff, and mypy are active |
 | Public release | Not ready |
 
 The repository will remain under active development and testing until the
@@ -465,18 +465,108 @@ will be published until a reproducible benchmark produces it.
 
 ## Getting started
 
-There is no runnable application yet. Installation commands, environment
-templates, Docker instructions, database migration commands, and live URLs will
-be added as their corresponding milestones become functional and tested.
+The first runnable backend slice exposes process liveness, dependency readiness,
+and OpenAPI documentation. PostgreSQL and Redis run locally through Docker
+Compose. Translation providers are not called by either health endpoint.
 
-Until then, the best entry points are:
+### Run the HTTP foundation
+
+Requirements: Python 3.12+, `uv`, and a PowerShell terminal opened in the
+repository root.
+
+Create your local configuration once. The generated `.env` is ignored by Git;
+never commit it or paste real API keys into issues, commits, or chat messages.
+
+```powershell
+if (-not (Test-Path .env)) { Copy-Item .env.example .env }
+uv sync --all-extras
+docker compose up -d postgres redis
+```
+
+If `.env` already exists from an earlier experiment, compare its variable names
+with `.env.example` and migrate them manually. The current decision adapter uses
+the `DECISION_*` names; obsolete `TYPESAFE_*` names are intentionally rejected
+so configuration mistakes do not pass silently. Preserve any real secret values
+locally while migrating and never add `.env` to Git.
+
+Wait until both containers show `healthy`:
+
+```powershell
+docker compose ps
+```
+
+Start FastAPI through its application factory:
+
+```powershell
+uv run uvicorn translaguard.bootstrap:create_app --factory --reload
+```
+
+The initial public surfaces are:
+
+- liveness: <http://127.0.0.1:8000/health/live>
+- dependency readiness: <http://127.0.0.1:8000/health/ready>
+- interactive API documentation: <http://127.0.0.1:8000/docs>
+- OpenAPI schema: <http://127.0.0.1:8000/openapi.json>
+
+Verify the process from another PowerShell window:
+
+```powershell
+Invoke-RestMethod http://127.0.0.1:8000/health/live
+Invoke-RestMethod http://127.0.0.1:8000/health/ready
+```
+
+Expected liveness JSON:
+
+```json
+{
+  "status": "ok"
+}
+```
+
+`/health/live` only proves that the HTTP process can answer a request. It stays
+independent of databases and providers so an external dependency outage does not
+incorrectly restart a healthy process. `/health/ready` runs a bounded `SELECT 1`
+against PostgreSQL and `PING` against Redis. It returns `200` when both respond,
+or `503` with only the affected dependency marked `unavailable`; driver errors,
+credentials, and connection strings are never included in the response.
+
+Ready response:
+
+```json
+{
+  "status": "ready",
+  "dependencies": {
+    "postgres": "available",
+    "redis": "available"
+  }
+}
+```
+
+Stop the local services when finished:
+
+```powershell
+docker compose down
+```
+
+This stops the containers and keeps the PostgreSQL named volume. These local
+development credentials are not suitable for a deployed environment.
+
+### Run the current quality checks
+
+```powershell
+uv run pytest
+uv run ruff check src tests
+uv run mypy src tests/unit
+```
+
+The best architectural entry points are:
 
 1. read the [System Architecture](docs/architecture.md);
 2. review the [Security and Threat Model](docs/security.md);
 3. follow progress through the [Learning Roadmap](docs/roadmap.md);
 4. inspect the accepted [Architecture Decision Records](docs/adr/README.md).
 
-This section will eventually include verified workflows for:
+Later milestones will add verified workflows for:
 
 - running the complete stack with Docker Compose;
 - running the backend and web client separately for development;
@@ -489,7 +579,10 @@ This section will eventually include verified workflows for:
 
 - [x] Define the product scope and free-deployment constraints.
 - [x] Document architecture, threat model, and initial ADRs.
-- [ ] Create the Python foundation and local Docker environment.
+- [ ] Complete the Python foundation and local Docker environment (the package,
+      validated settings, application factory, liveness/readiness endpoints,
+      and PostgreSQL/Redis Compose services are implemented; migrations, request
+      IDs, structured logs, CI, and local Docker validation remain).
 - [ ] Implement authentication and session security.
 - [ ] Implement the Gemini translation boundary and structured validation.
 - [ ] Add encrypted caching, rate limiting, and resilience behavior.

@@ -26,6 +26,7 @@ and use it as a practical learning resource.
 
 - [Why this project exists](#why-this-project-exists)
 - [Project status](#project-status)
+- [Experimental Translation Decision Lab](#experimental-translation-decision-lab)
 - [How TranslaGuard will be used](#how-translaguard-will-be-used)
 - [Planned features](#planned-features)
 - [How it will work](#how-it-will-work)
@@ -76,7 +77,7 @@ The project has two complementary learning goals:
 | Security and threat model | Documented |
 | Learning roadmap | Documented |
 | Architecture decisions | Initial ADRs accepted |
-| Backend implementation | Not started |
+| Backend implementation | Experimental Ollaya decision slice implemented; core service not started |
 | Web application | Not started |
 | CLI | Not started |
 | Automated verification | Not started |
@@ -86,6 +87,54 @@ The repository will remain under active development and testing until the
 documented acceptance criteria are satisfied. A public release will only be
 announced after the application can be reproduced locally, its main security
 flows are tested, and the live deployment is verified.
+
+## Experimental Translation Decision Lab
+
+The first implementation slice evaluates a typed decision layer around a future
+Gemini translation. Ollaya runs the open decision model locally and does not
+produce the translation. It evaluates the source and source/translation pair,
+then deterministic application policy selects `accept`, `retry`, or `review`.
+
+The slice currently contains:
+
+- a vendor-neutral `TranslationJudge` domain port;
+- source-domain, instruction-like-content, and consequence judgments;
+- meaning-preservation, unsupported-addition, material-omission, and tone
+  judgments;
+- an experimental, code-owned routing policy;
+- a native Ollaya `/api/decide` adapter built with HTTPX;
+- validated `disabled` and `shadow`/`enforce` decision configuration;
+- offline adapter and policy tests plus opt-in live contract tests.
+
+Run the offline checks without an API key:
+
+```powershell
+uv sync --dev
+uv run pytest
+uv run ruff check src tests
+uv run mypy src tests/unit
+```
+
+To start Ollaya locally, copy `.env.example` to `.env`, replace the local
+decision secret, and run:
+
+```powershell
+docker compose -f compose.ollaya.yaml --profile decision-local up -d
+docker compose -f compose.ollaya.yaml exec ollaya ollaya pull laya
+```
+
+Then run the harmless English-to-Turkish live contract fixture:
+
+```powershell
+uv run --env-file .env pytest -m integration -q
+```
+
+The live test makes two decision requests. It is excluded from the default test
+run. New Ollaya installations stay in `shadow` mode until the labeled evaluation
+set supports model- and language-specific thresholds.
+Thresholds are hypotheses for evaluation, not production-calibrated safety
+claims. The decision and release criteria are documented in
+[ADR-0005](docs/adr/0005-use-ollaya-as-local-decision-backend.md).
 
 ## How TranslaGuard will be used
 

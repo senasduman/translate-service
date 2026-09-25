@@ -1,0 +1,15 @@
+services:
+  ollaya:
+    image: ghcr.io/ollaya-dev/ollaya:latest
+    profiles: ["decision-local"]
+    environment:
+      OLLAYA_HOST: 0.0.0.0:11435
+      OLLAYA_API_KEY: ${DECISION_API_KEY:?Set DECISION_API_KEY in .env}
+    ports:
+      - "127.0.0.1:11435:11435"
+    volumes:
+      - ollaya-models:/home/ollaya/.ollaya
+    restart: unless-stopped
+
+volumes:
+  ollaya-models:

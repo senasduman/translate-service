@@ -1,0 +1,73 @@
+"""Validated application configuration loaded from the environment."""
+
+from enum import StrEnum
+from typing import Literal, Self
+
+from pydantic import AnyHttpUrl, SecretStr, model_validator
+from pydantic_settings import BaseSettings, SettingsConfigDict
+
+
+class RuntimeEnvironment(StrEnum):
+    DEVELOPMENT = "development"
+    TEST = "test"
+    PRODUCTION = "production"
+
+
+class DecisionMode(StrEnum):
+    SHADOW = "shadow"
+    ENFORCE = "enforce"
+
+
+class Settings(BaseSettings):
+    """Immutable and validated server-side configuration."""
+
+    model_config = SettingsConfigDict(
+        env_file=".env",
+        env_file_encoding="utf-8",
+        env_ignore_empty=True,
+        case_sensitive=False,
+        extra="forbid",
+        frozen=True,
+        hide_input_in_errors=True,
+    )
+
+    app_name: str = "TranslaGuard"
+    environment: RuntimeEnvironment = RuntimeEnvironment.DEVELOPMENT
+    log_level: Literal["DEBUG", "INFO", "WARNING", "ERROR", "CRITICAL"] = "INFO"
+
+    database_url: SecretStr
+    redis_url: SecretStr
+
+    gemini_enabled: bool = False
+    gemini_api_key: SecretStr | None = None
+    gemini_model: str = "gemini-2.5-flash"
+
+    decision_enabled: bool = False
+    decision_mode: DecisionMode = DecisionMode.SHADOW
+    decision_base_url: AnyHttpUrl | None = None
+    decision_api_key: SecretStr | None = None
+    decision_model: str = "laya"
+
+    @model_validator(mode="after")
+    def validate_provider_credentials(self) -> Self:
+        if self.gemini_enabled and self._secret_is_missing(self.gemini_api_key):
+            raise ValueError("GEMINI_API_KEY is required when GEMINI_ENABLED is true")
+
+        if self.decision_enabled and self._secret_is_missing(self.decision_api_key):
+            raise ValueError(
+                "DECISION_API_KEY is required when DECISION_ENABLED is true"
+            )
+
+        if self.decision_enabled and self.decision_base_url is None:
+            raise ValueError(
+                "DECISION_BASE_URL is required when DECISION_ENABLED is true"
+            )
+
+        if not self.decision_model.strip():
+            raise ValueError("DECISION_MODEL must not be empty")
+
+        return self
+
+    @staticmethod
+    def _secret_is_missing(secret: SecretStr | None) -> bool:
+        return secret is None or not secret.get_secret_value().strip()

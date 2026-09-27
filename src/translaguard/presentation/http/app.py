@@ -4,6 +4,7 @@ from fastapi import FastAPI
 from starlette.types import Lifespan
 
 from translaguard.application.health import ReadinessProbe
+from translaguard.presentation.http.middleware import RequestContextMiddleware
 from translaguard.presentation.http.routes.health import router as health_router
 
 
@@ -23,5 +24,6 @@ def create_http_app(
         lifespan=lifespan,
     )
     app.state.readiness_probe = readiness_probe
+    app.add_middleware(RequestContextMiddleware)
     app.include_router(health_router)
     return app

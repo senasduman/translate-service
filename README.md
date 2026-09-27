@@ -529,6 +529,10 @@ incorrectly restart a healthy process. `/health/ready` runs a bounded `SELECT 1`
 against PostgreSQL and `PING` against Redis. It returns `200` when both respond,
 or `503` with only the affected dependency marked `unavailable`; driver errors,
 credentials, and connection strings are never included in the response.
+Every HTTP response also includes a server-generated `X-Request-ID`. The API
+logs one JSON completion record with the request ID, method, route template,
+status, and duration; it does not log request/response bodies, query strings,
+or client-provided headers.
 
 Ready response:
 
@@ -582,7 +586,8 @@ Later milestones will add verified workflows for:
 - [ ] Complete the Python foundation and local Docker environment (the package,
       validated settings, application factory, liveness/readiness endpoints,
       and PostgreSQL/Redis Compose services are implemented; migrations, request
-      IDs, structured logs, CI, and local Docker validation remain).
+      IDs and structured logs are implemented; migrations, CI, and local Docker
+      validation remain).
 - [ ] Implement authentication and session security.
 - [ ] Implement the Gemini translation boundary and structured validation.
 - [ ] Add encrypted caching, rate limiting, and resilience behavior.

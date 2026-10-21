@@ -5,11 +5,13 @@
 
 ## Context
 
-Gemini 2.5 Flash is the only provider planned for version one. Its SDK models,
-exceptions, quota behavior, and response format should not become the public API
-or application contract. DeepL was considered as a fallback, but API Free
-registration collects payment information and conflicts with the card-free
-deployment goal.
+Gemini Flash is the only provider family planned for version one. At the time of
+this decision the target model was Gemini 2.5 Flash; the current default is
+Gemini 3.8 Flash because the provider no longer offers 2.5 Flash to new API
+users. The model remains configuration. Its SDK models, exceptions, quota
+behavior, and response format should not become the public API or application
+contract. DeepL was considered as a fallback, but API Free registration collects
+payment information and conflicts with the card-free deployment goal.
 
 ## Decision
 

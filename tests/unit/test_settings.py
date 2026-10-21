@@ -123,6 +123,17 @@ def test_requires_gemini_key_when_gemini_is_enabled() -> None:
         build_settings(gemini_enabled=True)
 
 
+def test_rejects_invalid_gemini_limits() -> None:
+    with pytest.raises(ValidationError, match="GEMINI_MODEL"):
+        build_settings(gemini_model=" ")
+
+    with pytest.raises(ValidationError, match="GEMINI_TIMEOUT_SECONDS"):
+        build_settings(gemini_timeout_seconds=0)
+
+    with pytest.raises(ValidationError, match="GEMINI_MAX_OUTPUT_TOKENS"):
+        build_settings(gemini_max_output_tokens=0)
+
+
 def test_requires_decision_key_when_decisions_are_enabled() -> None:
     with pytest.raises(ValidationError, match="DECISION_API_KEY"):
         build_settings(

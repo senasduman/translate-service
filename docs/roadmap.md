@@ -85,6 +85,21 @@ their client-specific tests are performed in Milestones 4 and 5.
 - A malformed or extra-key model response is rejected.
 - No translation body reaches PostgreSQL or logs.
 
+Implementation status: complete. The domain port, Gemini adapter, fixed JSON
+envelope, strict Pydantic schema with `additionalProperties: false`, language
+allowlist, input/output bounds, authenticated `/api/v1/translations` endpoint,
+versioned `/api/v1/languages` endpoint, metadata-only structured events, mocked
+provider tests, HTTP contract tests, and an opt-in live Gemini test are in place.
+M2 writes no translation rows to PostgreSQL. Cache, rate limits, retries,
+metadata persistence, and the usage endpoint remain Milestone 3.
+
+The default model is `gemini-3.8-flash`. The original design targeted
+`gemini-2.5-flash`, but the provider now rejects that model for new API users.
+The model name remains configuration so an operator can move to another
+supported Flash model without changing the port. A live test on 2026-10-22
+confirmed the structured response contract with the current model; cold-start
+latency required a 60-second timeout.
+
 ## Milestone 3 — Cache, limits, and resilience
 
 ### Learn
@@ -101,7 +116,7 @@ their client-specific tests are performed in Milestones 4 and 5.
 - Per-user and global provider budgets.
 - Rate-limit response headers and `Retry-After`.
 - Distributed request lock with cache recheck.
-- Bounded Gemini timeout and jittered retries.
+- Jittered retries on top of the M2 bounded Gemini timeout.
 - Metadata-only usage endpoint and benchmark harness.
 
 ### Exit criteria

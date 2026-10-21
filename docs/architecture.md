@@ -35,7 +35,7 @@ flowchart LR
     end
 
     subgraph Infrastructure["Infrastructure adapters"]
-        Gemini["Gemini 2.5 Flash"]
+        Gemini["Gemini 3.8 Flash"]
         Postgres["Neon PostgreSQL"]
         Redis["Upstash Redis"]
         Turnstile["Cloudflare Turnstile"]
@@ -64,9 +64,9 @@ vendor SDK.
 Expected concepts include:
 
 - `User`, `RefreshSession`, and `TranslationResult`;
-- `Username`, `LanguageCode`, and `TranslationText` value objects;
+- `Username`, `SourceText`, `TranslatedText`, and `LanguageCode` value objects;
 - provider, repository, cache, limiter, password-hasher, token-issuer,
-  bot-verifier, and clock ports.
+  bot-verifier, event-recorder, and clock ports.
 
 ### Application
 
@@ -110,12 +110,12 @@ All business endpoints are placed under `/api/v1`.
 | `GET` | `/api/v1/auth/me` | Return the current user |
 | `POST` | `/api/v1/translations` | Translate one text |
 | `GET` | `/api/v1/languages` | Return the versioned supported-language list |
-| `GET` | `/api/v1/usage` | Return metadata-only usage counters |
+| `GET` | `/api/v1/usage` | Return metadata-only usage counters (Milestone 3) |
 | `GET` | `/health/live` | Confirm that the process is alive |
 | `GET` | `/health/ready` | Confirm PostgreSQL and Redis readiness |
 
-The interactive API documentation remains available at `/docs`, and the React
-application is served at `/`.
+The interactive API documentation remains available at `/docs`. The React
+application will be served at `/` when the web milestone is complete.
 
 ### Authentication request contract
 
@@ -162,17 +162,48 @@ remain valid for at most their fifteen-minute lifetime.
 
 Rules:
 
-- `text` contains between 1 and 5,000 characters;
+- `text` contains between 1 and 5,000 characters and at least one
+  non-whitespace character;
 - `source_language` is `auto` or a supported code;
 - `target_language` is a supported code and is required;
+- an explicit source language must differ from the target language; automatic
+  detection may resolve to the target language and return a same-language
+  result;
+- provider output is rejected if it is blank, longer than 20,000 characters,
+  uses an unsupported source code, or contradicts an explicit source language;
 - the client cannot submit system instructions, arbitrary prompts, tools,
   models, or provider parameters.
 
-The initial language set is:
+The language list is versioned as `languages-v1` and is returned by
+`GET /api/v1/languages`. The initial set is:
 
 `ar`, `bg`, `cs`, `da`, `de`, `el`, `en`, `es`, `et`, `fi`, `fr`, `he`,
 `hu`, `id`, `it`, `ja`, `ko`, `lt`, `lv`, `nb`, `nl`, `pl`, `pt`, `ro`,
 `ru`, `sk`, `sl`, `sv`, `th`, `tr`, `uk`, `vi`, and `zh`.
+
+### Translation provider boundary
+
+The application owns a small `TranslationProvider` port. The Gemini adapter is
+the only implementation in version one and normalizes SDK, timeout, transport,
+and malformed-response failures into application errors. No vendor exception is
+allowed to reach the public API.
+
+The adapter uses:
+
+- a server-owned system instruction that treats the user text as untrusted data;
+- a fixed JSON envelope containing only `text`, `source_language`, and
+  `target_language`, created by the server with `json.dumps`;
+- a Pydantic payload model with `extra="forbid"` translated to JSON Schema with
+  `additionalProperties: false`;
+- JSON response mode, a zero temperature, one candidate, and a configured
+  maximum output token count;
+- a bounded provider timeout (60 seconds by default) and application-side
+  revalidation of every returned field.
+
+The prompt and schema version is code-owned as `translation-json-v1`. Model name,
+timeout, and output-token limit are configuration. Retries, caching, provider
+budget accounting, and usage persistence remain Milestone 3 work. See
+[ADR-0007](adr/0007-fixed-json-envelope-and-strict-gemini-schema.md).
 
 ### Translation response
 
@@ -183,15 +214,31 @@ The initial language set is:
   "source_language": "en",
   "target_language": "tr",
   "provider": "gemini",
-  "model": "gemini-2.5-flash",
+  "model": "gemini-3.8-flash",
   "cached": false,
   "latency_ms": 842
 }
 ```
 
-Errors use `application/problem+json` with `type`, `title`, `status`, `detail`,
-`instance`, a stable application `code`, and `request_id`. Validation details
-must never echo passwords, tokens, API keys, or the translation body.
+Successful translation responses use `Cache-Control: no-store`. Errors use
+`application/problem+json` with `type`, `title`, `status`, `detail`, `instance`,
+a stable application `code`, and `request_id`. Validation details never echo
+passwords, tokens, API keys, or the translation body.
+
+Stable translation error codes include `TRANSLATION_TEXT_INVALID`,
+`TRANSLATION_LANGUAGE_UNSUPPORTED`, `TRANSLATION_SAME_LANGUAGE`,
+`TRANSLATION_UNAVAILABLE`, `TRANSLATION_PROVIDER_UNAVAILABLE`, and
+`TRANSLATION_RESPONSE_INVALID`. The first three return `422`; the rest return
+`503`.
+
+### Translation metadata events
+
+The M2 application emits one best-effort metadata event per provider attempt.
+The event contains the user ID, requested and detected languages, target
+language, character counts, provider, model, cache flag, latency, outcome, error
+code, and token counts. It contains no source text, translated text, prompt, or
+provider message. Metadata events are written to structured logs in M2;
+PostgreSQL persistence and the `/api/v1/usage` endpoint arrive in Milestone 3.
 
 ## 5. Translation sequence
 
@@ -224,7 +271,13 @@ sequenceDiagram
     API-->>Client: Translation response
 ```
 
-Processing order is intentional:
+The M2 implementation follows this path: authenticate, validate the request,
+call Gemini with the fixed envelope, revalidate the result, emit one
+metadata-only event to structured logs, and return the response. The cache,
+rate-limit, lock, provider-budget, and PostgreSQL metadata steps in the diagram
+are Milestone 3 work.
+
+The target processing order is intentional:
 
 1. authenticate before performing expensive work;
 2. apply user rate limits even to cache hits;
@@ -234,10 +287,10 @@ Processing order is intentional:
 6. validate model output before caching or returning it;
 7. treat analytics persistence as best effort after a valid result exists.
 
-Gemini calls use a bounded timeout and no more than two jittered exponential
-backoff retries for transient errors. Provider quota errors become HTTP 429 with
-`Retry-After`; an unavailable provider or invalid provider response becomes an
-RFC 9457 HTTP 503 response. Version one has no silent fallback provider.
+In M2, Gemini calls use a bounded 60-second timeout and no retries. An unavailable
+provider or invalid provider response becomes an RFC 9457 HTTP 503 response.
+Version one has no silent fallback provider. Milestone 3 adds jittered retries,
+quota-error mapping, cache accounting, and usage persistence.
 
 ## 6. Authentication sequences
 

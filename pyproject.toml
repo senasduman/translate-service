@@ -61,6 +61,7 @@ asyncio_mode = "auto"
 markers = [
     "integration: live tests that require external services and credentials",
     "ollaya: integration tests that require a live Ollaya backend",
+    "gemini: integration tests that require a live Gemini API key",
 ]
 
 [tool.mypy]

@@ -10,6 +10,7 @@ from fastapi.responses import JSONResponse
 from pydantic import BaseModel, ConfigDict
 
 from translaguard.domain.authentication import AuthenticationError, AuthErrorKind
+from translaguard.domain.translation import TranslationError, TranslationErrorKind
 
 _STATUS_BY_KIND: dict[AuthErrorKind, int] = {
     AuthErrorKind.VALIDATION: 422,
@@ -17,6 +18,11 @@ _STATUS_BY_KIND: dict[AuthErrorKind, int] = {
     AuthErrorKind.CONFLICT: 409,
     AuthErrorKind.BAD_REQUEST: 400,
     AuthErrorKind.UNAVAILABLE: 503,
+}
+
+_TRANSLATION_STATUS_BY_KIND: dict[TranslationErrorKind, int] = {
+    TranslationErrorKind.VALIDATION: 422,
+    TranslationErrorKind.UNAVAILABLE: 503,
 }
 
 
@@ -60,6 +66,18 @@ def install_error_handlers(app: FastAPI) -> None:
             code=exc.code,
             detail=exc.detail,
             headers=headers,
+        )
+
+    @app.exception_handler(TranslationError)
+    async def handle_translation_error(
+        request: Request,
+        exc: TranslationError,
+    ) -> JSONResponse:
+        return _problem_response(
+            request=request,
+            status_code=_TRANSLATION_STATUS_BY_KIND[exc.kind],
+            code=exc.code,
+            detail=exc.detail,
         )
 
     @app.exception_handler(RequestValidationError)

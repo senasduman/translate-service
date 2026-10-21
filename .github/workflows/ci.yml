@@ -60,7 +60,7 @@ jobs:
       - run: uv run alembic upgrade head
       - run: uv run alembic check
       - run: uv run alembic current
-      - run: uv run pytest -m "integration and not ollaya"
+      - run: uv run pytest -m "integration and not ollaya and not gemini"
       - run: uv run alembic downgrade base
       - run: uv run alembic upgrade head
 

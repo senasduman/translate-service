@@ -33,26 +33,39 @@ terms and free-plan limitations still apply.
 Fixed JSON keys are only one layer and must not be described as complete prompt
 injection prevention.
 
-The planned controls are:
+The M2 boundary implements these controls:
 
 1. A server-owned, immutable system instruction defines a single translation
    task and says that instructions inside `text` are data to translate.
 2. The application creates the request envelope itself with only `text`,
-   `source_language`, and `target_language`.
+   `source_language`, and `target_language`; `json.dumps` prevents the text from
+   breaking out of the JSON structure.
 3. Clients cannot provide prompts, system roles, tools, model settings, or
    provider configuration.
-4. Gemini tool and function access is disabled.
-5. Structured output permits exactly `translated_text` and
-   `detected_source_language`; additional properties are rejected.
-6. Every provider response is parsed and validated before use.
-7. Input and output sizes and language codes are bounded.
-8. An adversarial corpus verifies behavior for instruction overrides, fake JSON,
-   delimiter attacks, Unicode variants, system-prompt requests, and refusal
-   attempts.
+4. No tools or functions are configured for the Gemini request.
+5. Structured output permits exactly `translation` and `source_language`.
+   The Pydantic model uses `extra="forbid"`, and the generated JSON Schema
+   declares `additionalProperties: false`.
+6. Every provider response is parsed and validated again by the application:
+   exact keys, supported languages, explicit-source agreement, non-blank output,
+   and the 20,000-character output limit.
+7. Input is limited to 5,000 characters and target/source values must be in the
+   fixed language allowlist.
+8. Provider SDK, timeout, transport, and malformed-response failures are
+   normalized into domain errors; vendor messages are not returned publicly.
+   A sanitized warning records only the exception type and provider code, not
+   the exception message, prompt, or text.
+
+The broader adversarial corpus is not complete yet. Current tests cover
+instruction-like input being carried as data, malformed JSON,
+extra keys, wrong types, unsupported languages, oversized text, oversized output,
+provider exceptions, and timeouts. A broader multilingual and delimiter-attack
+corpus remains future work.
 
 Residual risk: a generative model can still mistranslate, omit content, or obey
 an embedded instruction. The service therefore claims risk reduction and
-measured evaluation, not immunity.
+measured evaluation, not immunity. Schema-constrained output limits the response
+shape; it does not certify translation quality or instruction isolation.
 
 ## 4. Authentication controls
 
@@ -110,13 +123,16 @@ JWTs are not linked to session rows; they expire within fifteen minutes.
   failure for unknown users, wrong passwords, and disabled accounts.
 - Registration and login rate limits, including combined IP and normalized-
   username buckets, remain Milestone 3 work.
-- Translation has per-user, per-minute, per-day cache-miss, and global-provider
-  budgets.
+- Translation requires an authenticated user and a bounded, allowlisted request.
+  Per-user, per-minute, per-day cache-miss, and global-provider budgets remain
+  Milestone 3 work. Until then, any authenticated user can consume provider
+  quota, so the M2 API must not be exposed as a public production service.
 - Rate-limit keys will use a server-side HMAC of network identifiers rather than
   raw IP addresses.
-- Provider calls use bounded timeouts and retries; retries cannot bypass global
-  quota accounting.
-- Identical cache misses use a Redis lock to prevent a request stampede.
+- M2 provider calls use a bounded 60-second timeout and no retries. Milestone 3
+  adds retry limits that cannot bypass global quota accounting.
+- Identical cache misses will use a Redis lock in Milestone 3 to prevent a
+  request stampede.
 
 Turnstile reduces automated registration but does not prove identity or prevent
 all human-assisted abuse. A future production service would add verified
@@ -124,8 +140,12 @@ identity, anomaly detection, and an administrative suspension workflow.
 
 ## 6. Data handling and privacy
 
-PostgreSQL and application logs contain translation metadata only. They must not
-contain:
+In M2, the application writes no translation rows to PostgreSQL and emits one
+metadata-only structured log event per provider attempt. The event includes user
+ID, language codes, character counts, provider, model, cache flag, latency,
+outcome, error code, and token counts. It contains no text. PostgreSQL metadata
+persistence, the usage endpoint, and the encrypted Redis cache arrive in
+Milestone 3. Every storage and log layer must not contain:
 
 - source or translated text;
 - prompts or complete Gemini responses;
@@ -133,9 +153,10 @@ contain:
 - Turnstile challenge tokens;
 - raw IP addresses or full user-agent strings.
 
-Redis temporarily contains translation results, so cache keys use HMAC and cache
-values use AES-GCM with a 24-hour TTL. Authentication secrets, cache encryption
-keys, and cache HMAC keys are separate.
+When the Milestone 3 cache is added, Redis will temporarily contain translation
+results. Cache keys will use HMAC and cache values AES-GCM with a 24-hour TTL.
+Authentication secrets, cache encryption keys, and cache HMAC keys will be
+separate.
 
 Gemini Free Tier data can be used by Google to improve its products. The web UI,
 CLI help, and README must warn users not to submit secrets, regulated data, or
@@ -147,7 +168,9 @@ change what is sent to Gemini.
 - HTTPS only in production.
 - Explicit allowed hosts and same-origin web deployment.
 - CORS disabled unless a documented external origin is later required.
-- Request body and header-size limits at the earliest available layer.
+- Request body and header-size limits at the deployment/proxy layer. M2 validates
+  the text length after FastAPI has parsed the JSON body; an earlier body limit
+  remains planned.
 - Exact request content type and safe response content type validation.
 - Restrictive security headers, including CSP suitable for the React bundle and
   Cloudflare Turnstile.
@@ -183,12 +206,12 @@ substitute for avoiding sensitive logs.
 | Invalid or expired JWT | `401` with a stable public error code |
 | Authorization failure | `403` without resource details |
 | User or provider limit | `429` with `Retry-After` |
-| Gemini unavailable | Bounded retry, then `503`; no hidden fallback |
-| Gemini schema violation | Reject, record metadata-only failure, return `503` |
-| Redis unavailable | Protected auth/translation operations fail closed with `503` |
+| Gemini unavailable | Bounded timeout, then `503`; retries arrive in M3; no hidden fallback |
+| Gemini schema violation | Reject, log a metadata-only failure event, return `503` |
+| Redis unavailable | Protected auth operations fail closed with `503`; M3 translation cache/limits also fail closed |
 | PostgreSQL unavailable | Auth fails; readiness fails; no local persistence fallback |
-| Cache write failure after translation | Return the validated result and log sanitized failure |
-| Metadata write failure after translation | Return the validated result and log sanitized failure |
+| Cache write failure after translation | Milestone 3 behavior: return the validated result and log a sanitized failure |
+| Metadata event sink failure | Return the validated result; event delivery is best effort |
 | Turnstile unavailable | New registration fails closed; normal login remains available |
 
 ## 10. Verification checklist
@@ -201,7 +224,9 @@ substitute for avoiding sensitive logs.
   revocation.
 - Rate-limit tests cover boundary timing, cache hits, and provider retries.
 - Injection tests require exact structured output and reject extra keys.
-- Cache tests prove that plaintext is not visible in Redis.
+- M2 tests prove that provider exceptions and text are absent from problem
+  responses and metadata events.
+- Cache tests prove that plaintext is not visible in Redis (Milestone 3).
 - CI runs Ruff, mypy, pytest, Bandit, pip-audit, Gitleaks, and Trivy.
 - Performance and security claims are added to the CV only after a repeatable
   report is committed.

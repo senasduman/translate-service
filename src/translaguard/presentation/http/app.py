@@ -5,15 +5,15 @@ from starlette.types import Lifespan
 
 from translaguard.application.authentication import Authentication
 from translaguard.application.health import ReadinessProbe
-from translaguard.presentation.http.auth.routes import (
-    AuthCookies,
-)
-from translaguard.presentation.http.auth.routes import (
-    router as auth_router,
-)
+from translaguard.application.translate import TranslateText
+from translaguard.presentation.http.auth.routes import AuthCookies
+from translaguard.presentation.http.auth.routes import router as auth_router
 from translaguard.presentation.http.errors import install_error_handlers
 from translaguard.presentation.http.middleware import RequestContextMiddleware
 from translaguard.presentation.http.routes.health import router as health_router
+from translaguard.presentation.http.translation.routes import (
+    router as translation_router,
+)
 
 
 def create_http_app(
@@ -24,6 +24,7 @@ def create_http_app(
     lifespan: Lifespan[FastAPI] | None = None,
     authentication: Authentication | None = None,
     auth_cookies: AuthCookies | None = None,
+    translation: TranslateText | None = None,
 ) -> FastAPI:
     """Create an isolated HTTP application from explicit public metadata."""
 
@@ -39,9 +40,12 @@ def create_http_app(
     app.state.readiness_probe = readiness_probe
     app.state.authentication = authentication
     app.state.auth_cookies = auth_cookies
+    app.state.translation = translation
     app.add_middleware(RequestContextMiddleware)
     install_error_handlers(app)
     app.include_router(health_router)
     if authentication is not None:
         app.include_router(auth_router)
+    if authentication is not None and translation is not None:
+        app.include_router(translation_router)
     return app

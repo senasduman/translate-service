@@ -17,6 +17,7 @@ from translaguard.application.authentication import (
     RegisterUser,
     RotateRefreshToken,
 )
+from translaguard.application.translate import TranslateText
 from translaguard.infrastructure.authentication.argon2_password_hasher import (
     Argon2PasswordHasher,
 )
@@ -40,6 +41,12 @@ from translaguard.infrastructure.persistence.auth_repository import (
 )
 from translaguard.infrastructure.readiness_probe import InfrastructureReadinessProbe
 from translaguard.infrastructure.settings import Settings
+from translaguard.infrastructure.translation_event_recorder import (
+    StructlogTranslationEventRecorder,
+)
+from translaguard.infrastructure.translation_provider_factory import (
+    build_translation_provider,
+)
 from translaguard.presentation.http.app import create_http_app
 from translaguard.presentation.http.auth.routes import AuthCookies
 
@@ -138,12 +145,18 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         secure=resolved_settings.refresh_cookie_secure,
         max_age=resolved_settings.refresh_token_ttl_seconds,
     )
+    translation_provider = build_translation_provider(resolved_settings)
+    translation = TranslateText(
+        provider=translation_provider,
+        events=StructlogTranslationEventRecorder(),
+    )
 
     @asynccontextmanager
     async def lifespan(_: FastAPI) -> AsyncIterator[None]:
         try:
             yield
         finally:
+            await translation_provider.aclose()
             await http_client.aclose()
             await engine.dispose()
             await redis.aclose()
@@ -155,4 +168,5 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         lifespan=lifespan,
         authentication=authentication,
         auth_cookies=auth_cookies,
+        translation=translation,
     )

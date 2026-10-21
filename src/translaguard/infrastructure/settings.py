@@ -60,7 +60,9 @@ class Settings(BaseSettings):
 
     gemini_enabled: bool = False
     gemini_api_key: SecretStr | None = None
-    gemini_model: str = "gemini-2.5-flash"
+    gemini_model: str = "gemini-3.8-flash"
+    gemini_timeout_seconds: float = 60.0
+    gemini_max_output_tokens: int = 8_192
 
     decision_enabled: bool = False
     decision_mode: DecisionMode = DecisionMode.SHADOW
@@ -108,6 +110,16 @@ class Settings(BaseSettings):
                     "TURNSTILE_EXPECTED_HOSTNAME is required in production"
                 )
 
+        if not self.gemini_model.strip():
+            raise ValueError("GEMINI_MODEL must not be empty")
+        if not 0 < self.gemini_timeout_seconds <= 120:
+            raise ValueError(
+                "GEMINI_TIMEOUT_SECONDS must be greater than 0 and at most 120"
+            )
+        if not 1 <= self.gemini_max_output_tokens <= 65_536:
+            raise ValueError(
+                "GEMINI_MAX_OUTPUT_TOKENS must be between 1 and 65536"
+            )
         if self.gemini_enabled and self._secret_is_missing(self.gemini_api_key):
             raise ValueError("GEMINI_API_KEY is required when GEMINI_ENABLED is true")
 

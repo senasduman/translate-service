@@ -42,5 +42,8 @@ def test_create_app_composes_http_metadata_from_validated_settings() -> None:
 
     assert app.title == "TranslaGuard Test"
     assert app.version == version("translaguard")
-    assert "/health/live" in app.openapi()["paths"]
-    assert "/api/v1/auth/register" in app.openapi()["paths"]
+    paths = app.openapi()["paths"]
+    assert "/health/live" in paths
+    assert "/api/v1/auth/register" in paths
+    assert "/api/v1/translations" in paths
+    assert "/api/v1/languages" in paths

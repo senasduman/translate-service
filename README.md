@@ -1,9 +1,9 @@
 # TranslaGuard
 
 TranslaGuard is a secure, fast, and educational translation service built around
-Gemini 2.5 Flash. It is being developed as a complete reference project for
-learning how an AI-backed service is designed, secured, tested, documented, and
-deployed—not only how an API call is made.
+Gemini Flash models, currently Gemini 3.8 Flash. It is being developed as a
+complete reference project for learning how an AI-backed service is designed,
+secured, tested, documented, and deployed—not only how an API call is made.
 
 When the implementation and verification phases are complete, you will be able
 to use TranslaGuard in three ways:
@@ -17,11 +17,12 @@ developers can run it, study the decisions behind it, contribute improvements,
 and use it as a practical learning resource.
 
 > [!WARNING]
-> **TranslaGuard is in early development and is not a working translation
-> release yet.** The HTTP process, health contracts, and the first-party
-> authentication API are runnable. Translation, caching, rate limiting, the web
-> UI, and the CLI are not complete. Do not deploy it as a security-critical
-> service.
+> **TranslaGuard is in early development and is not a production release.**
+> The HTTP process, health contracts, first-party authentication API, and
+> authenticated single-text translation boundary are runnable. Encrypted
+> caching, rate limiting, retries, the web UI, and the CLI are not complete.
+> Translation calls consume Gemini quota and send text to Google. Do not deploy
+> this as a security-critical service.
 
 ## Table of contents
 
@@ -78,10 +79,10 @@ The project has two complementary learning goals:
 | Security and threat model | Documented |
 | Learning roadmap | Documented |
 | Architecture decisions | Initial ADRs accepted |
-| Backend implementation | HTTP foundation, PostgreSQL/Redis Compose, readiness checks, Alembic migrations, first-party authentication API, and experimental Ollaya decision slice implemented |
+| Backend implementation | HTTP foundation, PostgreSQL/Redis Compose, readiness checks, Alembic migrations, first-party authentication API, authenticated Gemini translation boundary, and experimental Ollaya decision slice implemented |
 | Web application | Vite/React scaffold created; product UI not started |
 | CLI | Not started |
-| Automated verification | Unit, HTTP contract, and PostgreSQL integration tests; Ruff, mypy, migration drift checks, and a passing GitHub Actions CI pipeline are active |
+| Automated verification | Unit, HTTP contract, PostgreSQL integration, fake-provider, and opt-in live Gemini tests; Ruff, mypy, migration drift checks, and a passing GitHub Actions CI pipeline are active |
 | Public release | Not ready |
 
 The repository will remain under active development and testing until the
@@ -91,8 +92,8 @@ flows are tested, and the live deployment is verified.
 
 ## Experimental Translation Decision Lab
 
-The first implementation slice evaluates a typed decision layer around a future
-Gemini translation. Ollaya runs the open decision model locally and does not
+The experimental decision lab evaluates a typed layer around the Gemini
+translation boundary. Ollaya runs the open decision model locally and does not
 produce the translation. It evaluates the source and source/translation pair,
 then deterministic application policy selects `accept`, `retry`, or `review`.
 
@@ -139,9 +140,10 @@ claims. The decision and release criteria are documented in
 
 ## How TranslaGuard will be used
 
-The following examples describe the target interfaces. They are intentionally
-shown now so the API, CLI, and web client can be developed against one coherent
-product contract.
+The web and CLI examples describe target interfaces. The REST translation
+endpoint is implemented; the browser and CLI clients that will consume it are
+not. The examples remain together so all clients can be built against one
+coherent product contract.
 
 ### 1. Web application
 
@@ -179,8 +181,8 @@ plaintext configuration file.
 
 ### 3. REST API
 
-External applications will use a versioned API under `/api/v1`. A target
-translation request will look like this:
+External applications can use the versioned API under `/api/v1`. The implemented
+translation request looks like this:
 
 ```http
 POST /api/v1/translations
@@ -196,7 +198,7 @@ Content-Type: application/json
 }
 ```
 
-Target response:
+Response:
 
 ```json
 {
@@ -205,25 +207,35 @@ Target response:
   "source_language": "en",
   "target_language": "tr",
   "provider": "gemini",
-  "model": "gemini-2.5-flash",
+  "model": "gemini-3.8-flash",
   "cached": false,
   "latency_ms": 842
 }
 ```
 
-The API will expose OpenAPI documentation and stable RFC 9457 problem responses.
-The final endpoint contract is maintained in
+The API exposes OpenAPI documentation and stable RFC 9457 problem responses.
+The current endpoint contract is maintained in
 [docs/architecture.md](docs/architecture.md).
 
 ## Planned features
 
 ### Translation
 
-- Text translation through Gemini 2.5 Flash.
-- Automatic source-language detection.
-- A curated and versioned language allowlist.
-- Strict request and response validation.
-- Provider abstraction without a hidden fallback provider.
+Implemented in Milestone 2:
+
+- authenticated single-text translation through Gemini 3.8 Flash;
+- automatic source-language detection and a `languages-v1` allowlist;
+- a fixed server-created JSON envelope and immutable system instruction;
+- strict request validation plus schema- and application-side output validation;
+- a provider port without a hidden fallback provider;
+- metadata-only structured events and an opt-in live Gemini test.
+
+Still planned:
+
+- encrypted Redis caching and cache-key versioning;
+- per-user and global provider budgets;
+- bounded retries and quota-aware `429` responses;
+- metadata persistence and the usage endpoint.
 
 ### Authentication
 
@@ -242,7 +254,7 @@ that consume it are still planned.
 - HMAC cache keys and AES-GCM encrypted cache values.
 - Per-user, per-IP, and global provider rate limits.
 - Duplicate cache-miss coalescing with a distributed lock.
-- Bounded provider timeouts and jittered retries.
+- Bounded provider timeouts (implemented in M2) plus jittered retries.
 - Separate warm-request, provider, and cold-start measurements.
 
 ### Developer experience
@@ -271,7 +283,7 @@ flowchart LR
     end
 
     subgraph Services["External services"]
-        Gemini["Gemini 2.5 Flash"]
+        Gemini["Gemini 3.8 Flash"]
         Postgres["Neon PostgreSQL"]
         Redis["Upstash Redis"]
         Turnstile["Cloudflare Turnstile"]
@@ -313,17 +325,23 @@ contracts, rate-limit defaults, deployment topology, and sequence diagrams.
 > TranslaGuard aims to reduce the risk with layered controls and adversarial
 > evaluation. It does not claim to eliminate the risk.
 
-The planned LLM controls include:
+The implemented M2 boundary includes:
 
 1. a server-owned and immutable system instruction;
 2. a fixed, server-created input envelope;
 3. no user-controlled prompts, roles, tools, models, or provider settings;
-4. disabled Gemini tool and function access;
+4. no Gemini tools or function access;
 5. a response schema with exact keys and no additional properties;
-6. application-side parsing and validation before caching or returning output;
-7. bounded input, output, and language values;
-8. an adversarial test corpus covering instruction overrides, fake JSON,
-   delimiter attacks, Unicode variants, and system-prompt requests.
+6. application-side parsing and validation before returning output;
+7. bounded input, output, and language values.
+
+Provider SDK, timeout, transport, and malformed-response errors are normalized
+into stable application errors, and public problem responses never include the
+source text or vendor messages. The broader adversarial corpus covering
+instruction overrides, delimiter attacks, Unicode variants, and system-prompt
+requests remains future work. Current tests cover instruction-like input as
+data, malformed JSON, extra keys, wrong types, unsupported languages, size
+limits, provider exceptions, and timeouts.
 
 Authentication and REST hardening follow the current OWASP password-storage and
 REST security guidance. Exact controls, trust boundaries, residual risks, and
@@ -336,12 +354,15 @@ public version.
 
 ## Privacy and data handling
 
-TranslaGuard will not persist source text or translated text in PostgreSQL or
-application logs. Usage records contain metadata such as language codes,
-character count, cache status, duration, provider, and outcome.
+TranslaGuard does not persist source text or translated text in PostgreSQL or
+application logs. In M2, translation attempts emit metadata-only structured
+events containing language codes, character count, cache status, duration,
+provider, outcome, and token counts. No translation row is written to
+PostgreSQL yet.
 
-Redis must temporarily contain translation results for caching. To reduce the
-impact of Redis access or an accidental export:
+Milestone 3 will add an encrypted Redis cache, which will temporarily contain
+translation results. To reduce the impact of Redis access or an accidental
+export:
 
 - cache keys will be HMAC-SHA256 values rather than ordinary text hashes;
 - cache values will be encrypted with AES-GCM;
@@ -359,7 +380,7 @@ regulated data, or personally identifiable information.
 | --- | --- |
 | Language | Python 3.12 |
 | API | FastAPI, Uvicorn, Pydantic v2 |
-| AI provider | Gemini 2.5 Flash through `google-genai` |
+| AI provider | Gemini 3.8 Flash through `google-genai` (model configurable) |
 | Persistence | PostgreSQL, SQLAlchemy 2, Alembic |
 | Cache and limits | Redis locally, Upstash Redis in the hosted demo |
 | Authentication | Argon2id, Ed25519 JWT, opaque refresh tokens |
@@ -456,7 +477,8 @@ Planned verification includes:
 - unit tests for application use cases using fake ports;
 - PostgreSQL, Redis, API, CLI, and web integration tests;
 - JWT claim, refresh replay, concurrent rotation, and logout tests;
-- prompt-injection and malformed-output adversarial tests;
+- malformed-output and extra-key tests (implemented); a broader
+  prompt-injection adversarial corpus is still planned;
 - cache encryption, cache-key separation, and stampede tests;
 - checks proving that logs and PostgreSQL contain no translation bodies;
 - load tests with a fake provider so Gemini quota is not consumed;
@@ -470,9 +492,9 @@ will be published until a reproducible benchmark produces it.
 ## Getting started
 
 The runnable backend slice exposes process liveness, dependency readiness, the
-authentication API, and OpenAPI documentation. PostgreSQL and Redis run locally
-through Docker Compose. Translation providers are not called by either health
-endpoint.
+authentication API, authenticated single-text translation, the language list,
+and OpenAPI documentation. PostgreSQL and Redis run locally through Docker
+Compose. Translation providers are not called by either health endpoint.
 
 ### Run the HTTP foundation
 
@@ -500,6 +522,15 @@ with `.env.example` and migrate them manually. The current decision adapter uses
 the `DECISION_*` names; obsolete `TYPESAFE_*` names are intentionally rejected
 so configuration mistakes do not pass silently. Preserve any real secret values
 locally while migrating and never add `.env` to Git.
+
+Translation is disabled by default and returns `503 TRANSLATION_UNAVAILABLE`.
+To enable it, set `GEMINI_ENABLED=true` and add a Gemini Developer API key to
+`GEMINI_API_KEY`. The default model is `gemini-3.8-flash`, with a 60-second
+provider timeout and an 8,192-token output cap. Model, timeout, and cap are
+configuration. The API key belongs only in the server-side `.env` or a secret
+manager; never expose it to the browser or commit it. Gemini Free Tier content
+may be used by Google to improve its products, so do not submit secrets,
+regulated data, or personally identifiable information.
 
 Wait until both containers show `healthy`:
 
@@ -530,6 +561,8 @@ The initial public surfaces are:
 - dependency readiness: <http://127.0.0.1:8000/health/ready>
 - authentication API: <http://127.0.0.1:8000/api/v1/auth/register>, `/login`,
   `/refresh`, `/logout`, and `/me`
+- translation API: <http://127.0.0.1:8000/api/v1/translations>
+- versioned language list: <http://127.0.0.1:8000/api/v1/languages>
 - interactive API documentation: <http://127.0.0.1:8000/docs>
 - OpenAPI schema: <http://127.0.0.1:8000/openapi.json>
 
@@ -542,6 +575,18 @@ memory and ignore the body refresh token. `GET /api/v1/auth/me` requires an
 limits remain Milestone 3 work; Turnstile verification, Argon2id hashing, JWT
 validation, refresh rotation, reuse detection, and logout denylisting are
 active.
+
+`POST /api/v1/translations` requires the same bearer access token and accepts
+`text` (1–5,000 characters), `source_language` (`auto` or a supported code), and
+`target_language`. It returns the translated text, detected source language,
+provider, model, cache flag, and latency with `Cache-Control: no-store`. The
+response is rejected if Gemini returns extra keys, an unsupported language, a
+blank result, or more than 20,000 characters. M2 calls the provider directly;
+there is no cache, retry, per-user rate limit, or usage persistence yet. Invalid
+requests and provider failures use RFC 9457 problem responses and never echo the
+source text. `GET /api/v1/languages` is public and returns the versioned
+`languages-v1` allowlist. The full contract is in
+[docs/architecture.md](docs/architecture.md).
 
 Verify the process from another PowerShell window:
 
@@ -603,7 +648,7 @@ tests create their schema in a disposable database and are run with:
 
 ```powershell
 $env:TEST_DATABASE_URL = "postgresql+asyncpg://user:password@localhost:5432/translaguard_test"
-uv run pytest -m "integration and not ollaya"
+uv run pytest -m "integration and not ollaya and not gemini"
 ```
 
 ### Continuous integration
@@ -617,7 +662,12 @@ uv run pytest -m "integration and not ollaya"
 - Docker Compose configuration parsing plus a live PostgreSQL/Redis health check;
 - web client linting and production build.
 
-The live Ollaya contract test remains opt-in and is not part of CI.
+The live Ollaya and Gemini contract tests remain opt-in and are not part of CI.
+Run the harmless one-request Gemini fixture only when a real key is configured:
+
+```powershell
+uv run --env-file .env pytest -m "integration and gemini" -q
+```
 
 The best architectural entry points are:
 
@@ -649,7 +699,11 @@ Later milestones will add verified workflows for:
       detection, logout denylisting, cookie and body transport, and PostgreSQL
       concurrency tests; browser/CLI-specific client tests arrive with their
       milestones).
-- [ ] Implement the Gemini translation boundary and structured validation.
+- [x] Implement the Gemini translation boundary and structured validation
+      (authenticated API, fixed JSON envelope, strict output schema, language
+      allowlist, size limits, metadata-only events, mocked tests, and an opt-in
+      live Gemini test; caching, retries, rate limits, and metadata persistence
+      remain Milestone 3).
 - [ ] Add encrypted caching, rate limiting, and resilience behavior.
 - [ ] Build the React web application.
 - [ ] Build the Typer CLI.

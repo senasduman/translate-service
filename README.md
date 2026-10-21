@@ -80,7 +80,7 @@ The project has two complementary learning goals:
 | Backend implementation | HTTP foundation, PostgreSQL/Redis Compose, readiness checks, Alembic baseline, and experimental Ollaya decision slice implemented |
 | Web application | Vite/React scaffold created; product UI not started |
 | CLI | Not started |
-| Automated verification | Unit and HTTP contract tests, Ruff, mypy, and a GitHub Actions CI pipeline are configured |
+| Automated verification | Unit and HTTP contract tests, Ruff, mypy, and a passing GitHub Actions CI pipeline are active |
 | Public release | Not ready |
 
 The repository will remain under active development and testing until the
@@ -605,11 +605,11 @@ Later milestones will add verified workflows for:
 
 - [x] Define the product scope and free-deployment constraints.
 - [x] Document architecture, threat model, and initial ADRs.
-- [ ] Complete the Python foundation and local Docker environment (the package,
-      validated settings, application factory, liveness/readiness endpoints,
-      request IDs, structured logs, PostgreSQL/Redis Compose services, the
-      Alembic baseline, and the GitHub Actions CI workflow are implemented; the
-      first CI run and a live local Compose health check remain).
+- [x] Complete the Python foundation, local tooling, and CI baseline (the
+      package, validated settings, application factory, liveness/readiness
+      endpoints, request IDs, structured logs, PostgreSQL/Redis Compose services,
+      Alembic baseline, and four-job GitHub Actions pipeline are verified on
+      `main`).
 - [ ] Implement authentication and session security.
 - [ ] Implement the Gemini translation boundary and structured validation.
 - [ ] Add encrypted caching, rate limiting, and resilience behavior.

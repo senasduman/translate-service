@@ -60,6 +60,7 @@ addopts = "-m 'not integration'"
 asyncio_mode = "auto"
 markers = [
     "integration: live tests that require external services and credentials",
+    "ollaya: integration tests that require a live Ollaya backend",
 ]
 
 [tool.mypy]

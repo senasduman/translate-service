@@ -117,6 +117,39 @@ All business endpoints are placed under `/api/v1`.
 The interactive API documentation remains available at `/docs`, and the React
 application is served at `/`.
 
+### Authentication request contract
+
+- `POST /api/v1/auth/register` accepts `username`, `password`, and
+  `turnstile_token`. A successful response is `201` and contains an access
+  token, its lifetime, a refresh token, and public user metadata.
+- `POST /api/v1/auth/login` accepts `username` and `password`. A successful
+  response is `200` with the same credential shape. Unknown usernames, wrong
+  passwords, and disabled accounts all return the same
+  `AUTH_INVALID_CREDENTIALS` problem response.
+- `POST /api/v1/auth/refresh` reads the refresh token from the cookie or an
+  optional JSON body. A successful response is `200` with a new access token and
+  a rotated refresh token.
+- `POST /api/v1/auth/logout` requires a bearer access token, accepts an optional
+  refresh token, revokes the token family, denylists the access-token JTI, and
+  returns `204`.
+- `GET /api/v1/auth/me` requires a bearer access token and returns the public
+  user record.
+
+Usernames are trimmed, lowercased, and limited to 3–32 ASCII characters:
+lowercase letters, digits, `.`, `_`, or `-`, with an alphanumeric first and last
+character. Passwords are not normalized and must contain 12–128 characters.
+Registration and login responses set the refresh cookie and also return the
+refresh token in the body; see
+[ADR-0006](adr/0006-refresh-token-transport.md). Authentication responses use
+`Cache-Control: no-store`.
+
+The implemented authentication slice covers Turnstile verification, Argon2id
+hashing, access JWT validation, refresh rotation, family revocation, logout
+denylisting, and the cookie/body transport. Registration and login rate limits
+remain Milestone 3 work. Access JWTs issued before a reuse-triggered family
+revocation are not individually linked to session rows in version one, so they
+remain valid for at most their fifteen-minute lifetime.
+
 ### Translation request
 
 ```json
@@ -243,36 +276,42 @@ sequenceDiagram
     participant DB
     participant Redis
 
-    Client->>API: POST /auth/refresh with refresh cookie
+    Client->>API: POST /auth/refresh with cookie or body token
     API->>DB: Find token hash and lock session row
 
     alt Token is active and unused
         API->>DB: Mark old token used and insert replacement
-        API-->>Client: New access JWT and rotated cookie
+        API-->>Client: New access JWT, rotated body token, and cookie
     else Token was used or revoked
         API->>DB: Revoke the complete token family
-        API->>Redis: Denylist known active token identifiers
         API-->>Client: 401 SESSION_REUSE_DETECTED
     end
 ```
+
+Logout separately denylists the presented access token's JTI in Redis until its
+original expiry. A reuse-triggered family revocation blocks further refresh, but
+does not enumerate already-issued access JTIs in version one; those tokens
+expire within fifteen minutes.
 
 ## 7. Data model
 
 ### `users`
 
 - UUID primary key;
-- unique normalized username;
-- Argon2id password hash;
-- account status;
+- unique normalized username (3–32 lowercase ASCII characters);
+- Argon2id password hash with the configured 19 MiB, two-iteration profile;
+- account status (`active` or `disabled`);
 - created and updated timestamps.
 
 ### `refresh_sessions`
 
-- UUID primary key and user foreign key;
+- UUID primary key and user foreign key with cascade delete;
 - token-family identifier;
 - unique SHA-256 token hash, never the raw token;
 - creation and expiry timestamps;
 - used and revoked timestamps.
+- indexes on `user_id` and `family_id`; rotation locks the presented row with
+  `SELECT ... FOR UPDATE`.
 
 ### `translation_events`
 

@@ -6,7 +6,7 @@ from translaguard.infrastructure.ollaya_translation_judge import (
     OllayaTranslationJudge,
 )
 
-pytestmark = pytest.mark.integration
+pytestmark = [pytest.mark.integration, pytest.mark.ollaya]
 
 
 @pytest.mark.asyncio

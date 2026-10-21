@@ -13,6 +13,7 @@ Status values are `Proposed`, `Accepted`, `Superseded`, or `Rejected`.
 - [ADR-0003: Persist translation metadata but not text](0003-metadata-only-persistence.md)
 - [ADR-0004: Implement first-party username authentication](0004-first-party-authentication.md)
 - [ADR-0005: Use Ollaya as the local translation decision backend](0005-use-ollaya-as-local-decision-backend.md)
+- [ADR-0006: Deliver refresh credentials through a cookie and a body token](0006-refresh-token-transport.md)
 
 New ADRs use the next four-digit number and include context, decision,
 consequences, and alternatives considered.

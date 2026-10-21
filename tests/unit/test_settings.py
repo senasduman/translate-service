@@ -1,9 +1,32 @@
 from typing import Any
 
 import pytest
+from cryptography.hazmat.primitives import serialization
+from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PrivateKey
 from pydantic import ValidationError
 
-from translaguard.infrastructure.settings import DecisionMode, Settings
+from translaguard.infrastructure.settings import (
+    DecisionMode,
+    RuntimeEnvironment,
+    Settings,
+)
+
+
+def _test_key_pair() -> tuple[str, str]:
+    private_key = Ed25519PrivateKey.generate()
+    private_pem = private_key.private_bytes(
+        serialization.Encoding.PEM,
+        serialization.PrivateFormat.PKCS8,
+        serialization.NoEncryption(),
+    ).decode("ascii")
+    public_pem = private_key.public_key().public_bytes(
+        serialization.Encoding.PEM,
+        serialization.PublicFormat.SubjectPublicKeyInfo,
+    ).decode("ascii")
+    return private_pem, public_pem
+
+
+TEST_PRIVATE_KEY, TEST_PUBLIC_KEY = _test_key_pair()
 
 
 def settings_from_values(values: dict[str, Any]) -> Settings:
@@ -20,6 +43,9 @@ def build_settings(**overrides: Any) -> Settings:
             "@localhost:5432/translaguard"
         ),
         "redis_url": "redis://localhost:6379/0",
+        "jwt_private_key": TEST_PRIVATE_KEY,
+        "jwt_public_key": TEST_PUBLIC_KEY,
+        "turnstile_enabled": False,
     }
     values.update(overrides)
     return settings_from_values(values)
@@ -39,12 +65,57 @@ def test_hides_secrets_in_representation() -> None:
     settings = build_settings(
         gemini_api_key="gemini-secret-value",
         decision_api_key="decision-secret-value",
+        turnstile_secret_key="turnstile-secret-value",
     )
 
     representation = repr(settings)
 
     assert "gemini-secret-value" not in representation
     assert "decision-secret-value" not in representation
+    assert "turnstile-secret-value" not in representation
+    assert "BEGIN PRIVATE KEY" not in representation
+
+
+def test_requires_turnstile_secret_when_enabled() -> None:
+    with pytest.raises(ValidationError, match="TURNSTILE_SECRET_KEY"):
+        build_settings(turnstile_enabled=True)
+
+
+def test_production_requires_turnstile_and_secure_cookie() -> None:
+    with pytest.raises(ValidationError, match="TURNSTILE_ENABLED"):
+        build_settings(environment=RuntimeEnvironment.PRODUCTION)
+
+    with pytest.raises(ValidationError, match="REFRESH_COOKIE_SECURE"):
+        build_settings(
+            environment=RuntimeEnvironment.PRODUCTION,
+            turnstile_enabled=True,
+            turnstile_secret_key="turnstile-secret",
+            turnstile_expected_hostname="translaguard.example",
+            refresh_cookie_secure=False,
+        )
+
+
+def test_production_requires_expected_turnstile_hostname() -> None:
+    with pytest.raises(ValidationError, match="TURNSTILE_EXPECTED_HOSTNAME"):
+        build_settings(
+            environment=RuntimeEnvironment.PRODUCTION,
+            turnstile_enabled=True,
+            turnstile_secret_key="turnstile-secret",
+        )
+
+
+def test_rejects_non_positive_token_lifetimes() -> None:
+    with pytest.raises(ValidationError, match="ACCESS_TOKEN_TTL_SECONDS"):
+        build_settings(access_token_ttl_seconds=0)
+
+    with pytest.raises(ValidationError, match="REFRESH_TOKEN_TTL_SECONDS"):
+        build_settings(refresh_token_ttl_seconds=0)
+
+    with pytest.raises(ValidationError, match="TURNSTILE_MAX_AGE_SECONDS"):
+        build_settings(turnstile_max_age_seconds=0)
+
+    with pytest.raises(ValidationError, match="TURNSTILE_EXPECTED_ACTION"):
+        build_settings(turnstile_expected_action=" ")
 
 
 def test_requires_gemini_key_when_gemini_is_enabled() -> None:

@@ -45,7 +45,8 @@ its trade-offs are documented.
 - Login with enumeration-resistant behavior.
 - Ed25519 access tokens and opaque refresh tokens.
 - Refresh rotation, reuse detection, logout, and Redis JTI denylist.
-- Web and CLI authentication contract tests.
+- API authentication contract tests for cookie and body refresh flows. Browser
+  and CLI-specific client tests land with their own milestones.
 
 ### Exit criteria
 
@@ -53,6 +54,10 @@ its trade-offs are documented.
 - Concurrent refresh requests cannot both succeed.
 - Reusing a rotated token revokes its complete family.
 - Wrong JWT algorithm, issuer, audience, or time claims are rejected.
+
+Implementation status: the API slice and its unit, HTTP contract, and PostgreSQL
+concurrency tests are complete. The browser and CLI clients do not exist yet;
+their client-specific tests are performed in Milestones 4 and 5.
 
 ## Milestone 2 — Gemini translation boundary
 

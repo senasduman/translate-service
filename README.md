@@ -18,9 +18,10 @@ and use it as a practical learning resource.
 
 > [!WARNING]
 > **TranslaGuard is in early development and is not a working translation
-> release yet.** The HTTP process and liveness contract are runnable, but the
-> planned authentication, translation, caching, and hardening flows are not
-> complete. Do not deploy it as a security-critical service.
+> release yet.** The HTTP process, health contracts, and the first-party
+> authentication API are runnable. Translation, caching, rate limiting, the web
+> UI, and the CLI are not complete. Do not deploy it as a security-critical
+> service.
 
 ## Table of contents
 
@@ -77,10 +78,10 @@ The project has two complementary learning goals:
 | Security and threat model | Documented |
 | Learning roadmap | Documented |
 | Architecture decisions | Initial ADRs accepted |
-| Backend implementation | HTTP foundation, PostgreSQL/Redis Compose, readiness checks, Alembic baseline, and experimental Ollaya decision slice implemented |
+| Backend implementation | HTTP foundation, PostgreSQL/Redis Compose, readiness checks, Alembic migrations, first-party authentication API, and experimental Ollaya decision slice implemented |
 | Web application | Vite/React scaffold created; product UI not started |
 | CLI | Not started |
-| Automated verification | Unit and HTTP contract tests, Ruff, mypy, and a passing GitHub Actions CI pipeline are active |
+| Automated verification | Unit, HTTP contract, and PostgreSQL integration tests; Ruff, mypy, migration drift checks, and a passing GitHub Actions CI pipeline are active |
 | Public release | Not ready |
 
 The repository will remain under active development and testing until the
@@ -111,8 +112,8 @@ Run the offline checks without an API key:
 ```powershell
 uv sync --dev
 uv run pytest
-uv run ruff check src tests migrations
-uv run mypy src tests/unit
+uv run ruff check src tests migrations scripts
+uv run mypy src tests
 ```
 
 To start Ollaya locally, copy `.env.example` to `.env`, replace the local
@@ -126,7 +127,7 @@ docker compose -f compose.ollaya.yaml exec ollaya ollaya pull laya
 Then run the harmless English-to-Turkish live contract fixture:
 
 ```powershell
-uv run --env-file .env pytest -m integration -q
+uv run --env-file .env pytest -m "integration and ollaya" -q
 ```
 
 The live test makes two decision requests. It is excluded from the default test
@@ -225,6 +226,9 @@ The final endpoint contract is maintained in
 - Provider abstraction without a hidden fallback provider.
 
 ### Authentication
+
+The server-side authentication slice is implemented; the web and CLI clients
+that consume it are still planned.
 
 - Username/password registration protected by Cloudflare Turnstile.
 - Argon2id password hashing.
@@ -465,9 +469,10 @@ will be published until a reproducible benchmark produces it.
 
 ## Getting started
 
-The first runnable backend slice exposes process liveness, dependency readiness,
-and OpenAPI documentation. PostgreSQL and Redis run locally through Docker
-Compose. Translation providers are not called by either health endpoint.
+The runnable backend slice exposes process liveness, dependency readiness, the
+authentication API, and OpenAPI documentation. PostgreSQL and Redis run locally
+through Docker Compose. Translation providers are not called by either health
+endpoint.
 
 ### Run the HTTP foundation
 
@@ -480,8 +485,15 @@ never commit it or paste real API keys into issues, commits, or chat messages.
 ```powershell
 if (-not (Test-Path .env)) { Copy-Item .env.example .env }
 uv sync --all-extras
+uv run python scripts/generate_dev_keys.py --write .env
 docker compose up -d postgres redis
 ```
+
+The key generator replaces only the `JWT_PRIVATE_KEY` and `JWT_PUBLIC_KEY`
+lines, so other local secrets are preserved. The example configuration disables
+Turnstile and secure cookies for local HTTP; production settings reject both.
+When Turnstile is disabled locally, registration still requires a non-empty
+`turnstile_token`, but the value is not sent to Cloudflare.
 
 If `.env` already exists from an earlier experiment, compare its variable names
 with `.env.example` and migrate them manually. The current decision adapter uses
@@ -501,9 +513,10 @@ Apply the database migrations once the containers are ready:
 uv run alembic upgrade head
 ```
 
-Revision `0001` is an empty baseline. It creates the `alembic_version` table and
-gives the authentication milestone a stable parent revision; application tables
-arrive with the milestone that introduces their use cases.
+Revision `0001` is an empty baseline. Revision `0002` creates the `users` and
+`refresh_sessions` tables used by the authentication API. Apply both with
+`upgrade head`; do not run the service against a database that is missing
+revision `0002`.
 
 Start FastAPI through its application factory:
 
@@ -515,8 +528,20 @@ The initial public surfaces are:
 
 - liveness: <http://127.0.0.1:8000/health/live>
 - dependency readiness: <http://127.0.0.1:8000/health/ready>
+- authentication API: <http://127.0.0.1:8000/api/v1/auth/register>, `/login`,
+  `/refresh`, `/logout`, and `/me`
 - interactive API documentation: <http://127.0.0.1:8000/docs>
 - OpenAPI schema: <http://127.0.0.1:8000/openapi.json>
+
+Registration and login return an access token plus user metadata, set an
+`HttpOnly`, `Secure`, `SameSite=Strict` refresh cookie scoped to
+`/api/v1/auth`, and also return the refresh token in the JSON body for
+non-browser clients. The future browser client must keep the access token in
+memory and ignore the body refresh token. `GET /api/v1/auth/me` requires an
+`Authorization: Bearer <access-token>` header. Registration and login rate
+limits remain Milestone 3 work; Turnstile verification, Argon2id hashing, JWT
+validation, refresh rotation, reuse detection, and logout denylisting are
+active.
 
 Verify the process from another PowerShell window:
 
@@ -569,8 +594,16 @@ development credentials are not suitable for a deployed environment.
 
 ```powershell
 uv run pytest
-uv run ruff check src tests migrations
-uv run mypy src tests/unit
+uv run ruff check src tests migrations scripts
+uv run mypy src tests
+```
+
+The default test run excludes integration tests. The PostgreSQL authentication
+tests create their schema in a disposable database and are run with:
+
+```powershell
+$env:TEST_DATABASE_URL = "postgresql+asyncpg://user:password@localhost:5432/translaguard_test"
+uv run pytest -m "integration and not ollaya"
 ```
 
 ### Continuous integration
@@ -578,8 +611,9 @@ uv run mypy src tests/unit
 `.github/workflows/ci.yml` runs on every pull request and every push to `main`:
 
 - Python linting, typing, and unit tests;
-- PostgreSQL migration upgrade, drift check, downgrade, and re-upgrade against a
-  service container;
+- PostgreSQL migration upgrade, drift check, authentication repository
+  integration tests (including concurrent refresh), downgrade, and re-upgrade
+  against a service container;
 - Docker Compose configuration parsing plus a live PostgreSQL/Redis health check;
 - web client linting and production build.
 
@@ -610,7 +644,11 @@ Later milestones will add verified workflows for:
       endpoints, request IDs, structured logs, PostgreSQL/Redis Compose services,
       Alembic baseline, and four-job GitHub Actions pipeline are verified on
       `main`).
-- [ ] Implement authentication and session security.
+- [x] Implement authentication and session security (API slice: Turnstile,
+      Argon2id, Ed25519 access tokens, rotating opaque refresh tokens, reuse
+      detection, logout denylisting, cookie and body transport, and PostgreSQL
+      concurrency tests; browser/CLI-specific client tests arrive with their
+      milestones).
 - [ ] Implement the Gemini translation boundary and structured validation.
 - [ ] Add encrypted caching, rate limiting, and resilience behavior.
 - [ ] Build the React web application.

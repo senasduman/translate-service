@@ -3,25 +3,38 @@
 from __future__ import annotations
 
 import asyncio
+import os
 from logging.config import fileConfig
 
 from alembic import context
+from dotenv import load_dotenv
 from sqlalchemy import pool
 from sqlalchemy.engine import Connection
 from sqlalchemy.ext.asyncio import async_engine_from_config
 
 from translaguard.infrastructure.persistence.base import Base
-from translaguard.infrastructure.settings import Settings
+
+# Importing the models registers their tables on Base.metadata so autogenerate
+# and `alembic check` compare the migrations against the real schema.
+from translaguard.infrastructure.persistence.models import (  # noqa: F401
+    RefreshSessionRecord,
+    UserRecord,
+)
 
 config = context.config
 
 if config.config_file_name is not None:
     fileConfig(config.config_file_name)
 
-# Reuse the validated application configuration instead of a second,
-# migration-only database URL. ConfigParser treats percent signs as
-# interpolation markers, so they must be escaped before Alembic stores the URL.
-database_url = Settings().database_url.get_secret_value()
+# Migrations need only the database URL. Do not require API keys, signing keys,
+# or Turnstile configuration just to run a schema change.
+load_dotenv()
+database_url = os.environ.get("DATABASE_URL", "").strip()
+if not database_url:
+    raise RuntimeError("DATABASE_URL is required to run migrations")
+
+# ConfigParser treats percent signs as interpolation markers, so they must be
+# escaped before Alembic stores the URL.
 config.set_main_option("sqlalchemy.url", database_url.replace("%", "%%"))
 
 target_metadata = Base.metadata

@@ -70,8 +70,8 @@ measured evaluation, not immunity.
 
 - Ed25519 signature with an allowlisted `EdDSA` algorithm.
 - Fifteen-minute lifetime.
-- Required and validated `iss`, `aud`, `sub`, `jti`, `iat`, `nbf`, and `exp`
-  claims.
+- Required and validated `iss`, `aud`, `sub`, `jti`, `iat`, `nbf`, `exp`, and
+  `typ=access` claims.
 - The algorithm is server configuration, never selected from an untrusted JWT
   header.
 - Revoked JTIs are stored in Redis only until the original expiry time.
@@ -80,28 +80,40 @@ measured evaluation, not immunity.
 
 - 256 bits of cryptographically secure randomness.
 - Only SHA-256 token hashes are stored in PostgreSQL.
-- Thirty-day maximum lifetime and rotation after every successful use.
+- Each token expires thirty days after issuance; rotation issues a replacement
+  with a fresh thirty-day lifetime.
 - Rotation happens in a database transaction with a row lock.
 - Reuse of a consumed token revokes the complete token family.
-- Web tokens use `HttpOnly`, `Secure`, and `SameSite=Strict` cookies.
-- The React application stores its access token only in memory.
+- Browser clients receive the token through an `HttpOnly`, `Secure`, and
+  `SameSite=Strict` cookie scoped to `/api/v1/auth`.
+- The API also returns the token in the JSON body for non-browser clients; the
+  cookie wins when both are present.
+- The React application stores its access token only in memory and ignores the
+  body refresh token.
 - The CLI stores its refresh credential in the operating-system keyring.
 
 Access tokens can remain usable until their short expiry if Redis is unavailable
 before revocation is recorded. Protected operations fail closed when the Redis
 revocation check cannot run.
 
+Version one denylists the current access-token JTI on logout. A reuse-triggered
+refresh-family revocation blocks further refresh, but previously issued access
+JWTs are not linked to session rows; they expire within fifteen minutes.
+
 ## 5. Abuse and quota controls
 
-- Registration is rate limited before Turnstile verification or password hash
-  work.
 - Turnstile tokens are verified through Siteverify, including success, hostname,
-  action, age, and single-use behavior.
-- Login uses combined IP and normalized-username buckets.
+  action, and challenge age. Cloudflare enforces single-use tokens.
+- Registration rejects an already-used username before expensive password
+  hashing; the database constraint closes the race.
+- Login performs a dummy hash for unknown usernames and returns one generic
+  failure for unknown users, wrong passwords, and disabled accounts.
+- Registration and login rate limits, including combined IP and normalized-
+  username buckets, remain Milestone 3 work.
 - Translation has per-user, per-minute, per-day cache-miss, and global-provider
   budgets.
-- Rate-limit keys use a server-side HMAC of network identifiers rather than raw
-  IP addresses.
+- Rate-limit keys will use a server-side HMAC of network identifiers rather than
+  raw IP addresses.
 - Provider calls use bounded timeouts and retries; retries cannot bypass global
   quota accounting.
 - Identical cache misses use a Redis lock to prevent a request stampede.

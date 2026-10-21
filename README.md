@@ -77,10 +77,10 @@ The project has two complementary learning goals:
 | Security and threat model | Documented |
 | Learning roadmap | Documented |
 | Architecture decisions | Initial ADRs accepted |
-| Backend implementation | HTTP foundation, PostgreSQL/Redis Compose, readiness checks, and experimental Ollaya decision slice implemented |
+| Backend implementation | HTTP foundation, PostgreSQL/Redis Compose, readiness checks, Alembic baseline, and experimental Ollaya decision slice implemented |
 | Web application | Vite/React scaffold created; product UI not started |
 | CLI | Not started |
-| Automated verification | Unit and HTTP contract tests, Ruff, and mypy are active |
+| Automated verification | Unit and HTTP contract tests, Ruff, mypy, and a GitHub Actions CI pipeline are configured |
 | Public release | Not ready |
 
 The repository will remain under active development and testing until the
@@ -111,7 +111,7 @@ Run the offline checks without an API key:
 ```powershell
 uv sync --dev
 uv run pytest
-uv run ruff check src tests
+uv run ruff check src tests migrations
 uv run mypy src tests/unit
 ```
 
@@ -495,6 +495,16 @@ Wait until both containers show `healthy`:
 docker compose ps
 ```
 
+Apply the database migrations once the containers are ready:
+
+```powershell
+uv run alembic upgrade head
+```
+
+Revision `0001` is an empty baseline. It creates the `alembic_version` table and
+gives the authentication milestone a stable parent revision; application tables
+arrive with the milestone that introduces their use cases.
+
 Start FastAPI through its application factory:
 
 ```powershell
@@ -559,9 +569,21 @@ development credentials are not suitable for a deployed environment.
 
 ```powershell
 uv run pytest
-uv run ruff check src tests
+uv run ruff check src tests migrations
 uv run mypy src tests/unit
 ```
+
+### Continuous integration
+
+`.github/workflows/ci.yml` runs on every pull request and every push to `main`:
+
+- Python linting, typing, and unit tests;
+- PostgreSQL migration upgrade, drift check, downgrade, and re-upgrade against a
+  service container;
+- Docker Compose configuration parsing plus a live PostgreSQL/Redis health check;
+- web client linting and production build.
+
+The live Ollaya contract test remains opt-in and is not part of CI.
 
 The best architectural entry points are:
 
@@ -585,9 +607,9 @@ Later milestones will add verified workflows for:
 - [x] Document architecture, threat model, and initial ADRs.
 - [ ] Complete the Python foundation and local Docker environment (the package,
       validated settings, application factory, liveness/readiness endpoints,
-      and PostgreSQL/Redis Compose services are implemented; migrations, request
-      IDs and structured logs are implemented; migrations, CI, and local Docker
-      validation remain).
+      request IDs, structured logs, PostgreSQL/Redis Compose services, the
+      Alembic baseline, and the GitHub Actions CI workflow are implemented; the
+      first CI run and a live local Compose health check remain).
 - [ ] Implement authentication and session security.
 - [ ] Implement the Gemini translation boundary and structured validation.
 - [ ] Add encrypted caching, rate limiting, and resilience behavior.

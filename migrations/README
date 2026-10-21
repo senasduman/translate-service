@@ -1,0 +1,17 @@
+Alembic migrations for TranslaGuard.
+
+Run commands from the repository root:
+
+    uv run alembic upgrade head
+    uv run alembic current
+    uv run alembic downgrade base
+
+The database URL comes from validated application settings (DATABASE_URL), not
+from alembic.ini. Revision 0001 is an empty baseline; real tables arrive with
+the milestone that introduces their use cases and repositories.
+
+Create a new revision only after the ORM metadata reflects the intended change:
+
+    uv run alembic revision --autogenerate -m "describe the change"
+
+Review every generated migration before committing it.

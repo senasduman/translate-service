@@ -102,8 +102,13 @@ shape; it does not certify translation quality or instruction isolation.
 - The API also returns the token in the JSON body for non-browser clients; the
   cookie wins when both are present.
 - The React application stores its access token only in memory and ignores the
-  body refresh token.
-- The CLI stores its refresh credential in the operating-system keyring.
+  body refresh token. It does not write credentials to local or session storage.
+- Access-token refresh is shared across concurrent requests and is also triggered
+  shortly before expiry. A rejected refresh clears the in-memory token and returns
+  the interface to the sign-in state; a transient network failure during proactive
+  refresh is retried.
+- The planned CLI will store its refresh credential in the operating-system
+  keyring.
 
 Access tokens can remain usable until their short expiry if Redis is unavailable
 before revocation is recorded. Protected operations fail closed when the Redis
@@ -169,10 +174,10 @@ cache identifiers, never source text or translated text. A cache read failure or
 authentication-tag mismatch is treated as a miss; a limiter or lock failure is
 reported as `503`.
 
-Gemini Free Tier data can be used by Google to improve its products. The web UI,
-CLI help, and README must warn users not to submit secrets, regulated data, or
-personally identifiable information. Application-side cache encryption does not
-change what is sent to Gemini.
+Gemini Free Tier data can be used by Google to improve its products. The web UI
+and README warn users not to submit secrets, regulated data, or personally
+identifiable information; the CLI help must repeat that warning when it ships.
+Application-side cache encryption does not change what is sent to Gemini.
 
 ## 7. API hardening
 
@@ -183,8 +188,12 @@ change what is sent to Gemini.
   validates text length after FastAPI has parsed the JSON body; an earlier body
   limit remains planned.
 - Exact request content type and safe response content type validation.
-- Restrictive security headers, including CSP suitable for the React bundle and
-  Cloudflare Turnstile.
+- Restrictive security headers are implemented, including CSP suitable for the
+  React bundle and Cloudflare Turnstile, `nosniff`, `DENY` framing, a strict
+  referrer policy, a permissions policy, and HSTS on HTTPS. Swagger UI is exempt
+  from the CSP so its documentation assets remain available.
+- Production and test Turnstile site keys are kept in separate build
+  configurations. The site key is public; the secret key is server-only.
 - No stack traces or internal provider messages in public errors.
 - Request IDs in responses and sanitized structured logs.
 - Management and metrics endpoints protected separately from normal user JWTs.

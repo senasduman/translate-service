@@ -3,6 +3,7 @@
 import base64
 import binascii
 from enum import StrEnum
+from pathlib import Path
 from typing import Literal, Self
 
 from pydantic import AnyHttpUrl, SecretStr, model_validator
@@ -36,6 +37,7 @@ class Settings(BaseSettings):
     app_name: str = "TranslaGuard"
     environment: RuntimeEnvironment = RuntimeEnvironment.DEVELOPMENT
     log_level: Literal["DEBUG", "INFO", "WARNING", "ERROR", "CRITICAL"] = "INFO"
+    web_dist_path: Path | None = None
 
     database_url: SecretStr
     redis_url: SecretStr

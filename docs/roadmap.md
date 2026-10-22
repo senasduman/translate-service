@@ -56,8 +56,8 @@ its trade-offs are documented.
 - Wrong JWT algorithm, issuer, audience, or time claims are rejected.
 
 Implementation status: the API slice and its unit, HTTP contract, and PostgreSQL
-concurrency tests are complete. The browser and CLI clients do not exist yet;
-their client-specific tests are performed in Milestones 4 and 5.
+concurrency tests are complete. The browser client and its Playwright coverage
+were delivered in Milestone 4; the CLI remains Milestone 5.
 
 ## Milestone 2 — Gemini translation boundary
 
@@ -150,6 +150,31 @@ cold start. Registration and login rate limits remain future authentication
 hardening rather than part of this translation-resilience status.
 
 ## Milestone 4 — React demo
+
+Implementation status: complete. The React 19 and TypeScript client in
+`clients/web` provides registration, login, logout, scheduled and on-demand
+access-token refresh, translation with automatic source display and target
+selection, cache/latency/rate-limit/daily-usage indicators, an Injection Lab,
+cold-start and Gemini Free Tier notices, and responsive keyboard-accessible
+layouts.
+
+The access token is held only in memory. The refresh token is accepted only
+through its scoped `HttpOnly` cookie. A shared refresh promise prevents
+concurrent requests from starting parallel token rotations.
+
+FastAPI serves the compiled client from `WEB_DIST_PATH`, with a guarded SPA
+history fallback, immutable caching for hashed assets, and `no-cache` for
+`index.html`. The root Dockerfile builds the client in a Node stage and copies
+the assets into the non-root Python runtime image. A security-header middleware
+adds CSP, framing, referrer, permissions, MIME-sniffing, and HTTPS HSTS headers.
+
+Playwright builds with the mock Turnstile challenge, starts Vite preview, and
+route-mocks `/api/v1`. The five browser flows cover registration, login,
+translation signals, transparent refresh, logout, storage hygiene, the Injection
+Lab, and mobile overflow. CI also builds the production image with the mock
+challenge. Live Turnstile and live API calls remain outside the default browser
+suite. Registration and login rate limits remain future authentication
+hardening.
 
 ### Learn
 

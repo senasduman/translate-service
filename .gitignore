@@ -16,6 +16,9 @@ htmlcov/
 # Web
 node_modules/
 dist/
+playwright-report/
+test-results/
+blob-report/
 
 # Local tooling
 .idea/

@@ -66,7 +66,7 @@ jobs:
       - run: uv run alembic upgrade head
 
   compose:
-    name: Docker Compose services
+    name: Docker Compose services and image
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7
@@ -76,12 +76,15 @@ jobs:
           DECISION_API_KEY: ci-placeholder
       - run: docker compose up -d --wait postgres redis
       - run: docker compose ps
+      - run: docker build --build-arg VITE_TURNSTILE_MODE=mock -t translaguard:ci .
       - if: always()
         run: docker compose down -v
 
   web:
-    name: Web lint and build
+    name: Web lint, build, and browser flows
     runs-on: ubuntu-latest
+    env:
+      VITE_TURNSTILE_MODE: mock
     defaults:
       run:
         working-directory: clients/web
@@ -98,3 +101,5 @@ jobs:
       - run: pnpm install --frozen-lockfile
       - run: pnpm lint
       - run: pnpm build
+      - run: pnpm exec playwright install --with-deps chromium
+      - run: pnpm test:e2e

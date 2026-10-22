@@ -5,11 +5,10 @@ Gemini Flash models, currently Gemini 3.8 Flash. It is being developed as a
 complete reference project for learning how an AI-backed service is designed,
 secured, tested, documented, and deployed—not only how an API call is made.
 
-When the implementation and verification phases are complete, you will be able
-to use TranslaGuard in three ways:
+TranslaGuard is used in three ways:
 
-- from a browser through the web application;
-- from a terminal through the CLI;
+- from a browser through the implemented React web application;
+- from a terminal through the planned CLI;
 - from another application through the versioned REST API.
 
 The long-term goal is to publish the project as open source so that other
@@ -19,17 +18,17 @@ and use it as a practical learning resource.
 > [!WARNING]
 > **TranslaGuard is in early development and is not a production release.**
 > The HTTP process, health contracts, first-party authentication API,
-> authenticated single-text translation boundary, and translation
-> cache/limits/resilience slice are runnable. The web UI, CLI, and broader
-> hardening are not complete. Translation calls consume Gemini quota and send
-> text to Google. Do not deploy this as a security-critical service.
+> authenticated single-text translation boundary, translation
+> cache/limits/resilience slice, and React web application are runnable. The CLI
+> and broader hardening are not complete. Translation calls consume Gemini quota
+> and send text to Google. Do not deploy this as a security-critical service.
 
 ## Table of contents
 
 - [Why this project exists](#why-this-project-exists)
 - [Project status](#project-status)
 - [Experimental Translation Decision Lab](#experimental-translation-decision-lab)
-- [How TranslaGuard will be used](#how-translaguard-will-be-used)
+- [How TranslaGuard is used](#how-translaguard-is-used)
 - [Planned features](#planned-features)
 - [How it will work](#how-it-will-work)
 - [Security approach](#security-approach)
@@ -78,11 +77,11 @@ The project has two complementary learning goals:
 | System architecture | Documented |
 | Security and threat model | Documented |
 | Learning roadmap | Documented |
-| Architecture decisions | Initial ADRs accepted |
+| Architecture decisions | ADR-0001 through ADR-0009 accepted |
 | Backend implementation | HTTP foundation, PostgreSQL/Redis Compose, readiness checks, Alembic migrations, first-party authentication API, authenticated Gemini translation boundary, encrypted Redis cache, token-bucket limits, metadata usage persistence, and experimental Ollaya decision slice implemented |
-| Web application | Vite/React scaffold created; product UI not started |
+| Web application | React demo implemented: registration, login, transparent refresh, same-origin translation, cache/latency/usage indicators, Injection Lab, responsive notice surfaces, CSP, and API-served production assets |
 | CLI | Not started |
-| Automated verification | Unit, HTTP contract, PostgreSQL integration, fake-provider, cache/limit/lock, and opt-in live Gemini tests; Ruff, mypy, migration drift checks, a repeatable warm-cache benchmark, and a passing GitHub Actions CI pipeline are active |
+| Automated verification | Unit, HTTP contract, PostgreSQL integration, fake-provider, cache/limit/lock, Playwright auth/translation flows, and opt-in live Gemini tests; Ruff, mypy, migration drift checks, a repeatable warm-cache benchmark, Docker image build, and a passing GitHub Actions CI pipeline are active |
 | Public release | Not ready |
 
 The repository will remain under active development and testing until the
@@ -138,27 +137,30 @@ Thresholds are hypotheses for evaluation, not production-calibrated safety
 claims. The decision and release criteria are documented in
 [ADR-0005](docs/adr/0005-use-ollaya-as-local-decision-backend.md).
 
-## How TranslaGuard will be used
+## How TranslaGuard is used
 
-The web and CLI examples describe target interfaces. The REST translation
-endpoint is implemented; the browser and CLI clients that will consume it are
-not. The examples remain together so all clients can be built against one
-coherent product contract.
+The REST API and React web application are implemented. The CLI example remains
+a target interface so all clients can be built against one coherent product
+contract.
 
 ### 1. Web application
 
-The browser experience will provide:
+The browser experience provides:
 
 - username registration and login;
 - source-language auto-detection;
 - target-language selection and text translation;
-- detected-language, cache, latency, and quota indicators;
+- detected-language, cache, latency, rate-limit, and daily-usage indicators;
 - an “Injection Lab” with safe adversarial examples;
-- clear cold-start and Gemini Free Tier privacy notices.
+- clear cold-start and Gemini Free Tier privacy notices;
+- responsive, keyboard-accessible forms and live status regions.
 
-The React application will be compiled into the production container and served
-by FastAPI from the same origin. This avoids unnecessary cross-origin token and
-cookie complexity.
+The React application is compiled into the production container and served by
+FastAPI from the same origin. The access token stays only in JavaScript memory;
+the refresh token stays in an `HttpOnly` cookie. This avoids unnecessary
+cross-origin token and cookie complexity. Production builds include a restrictive
+Content Security Policy that permits the bundle and Cloudflare Turnstile while
+disallowing framing and inline scripts.
 
 ### 2. Command-line interface
 
@@ -241,12 +243,28 @@ Still planned:
 - registration and login rate limits;
 - a broader multilingual prompt-injection corpus;
 - request-body limits at the proxy layer and production hardening;
-- the React web application and Typer CLI.
+- the Typer CLI.
+
+### Web application
+
+Implemented in Milestone 4:
+
+- registration, login, logout, and transparent access-token refresh;
+- an in-memory access token with an `HttpOnly` refresh cookie;
+- automatic source-language display and target-language selection;
+- cache, latency, request-budget, and daily-usage indicators;
+- an Injection Lab with harmless adversarial examples;
+- cold-start and Gemini Free Tier privacy notices;
+- responsive layouts, keyboard-accessible controls, and live status regions;
+- Vite development proxying plus FastAPI-served production assets;
+- a Content Security Policy compatible with the React bundle and Turnstile;
+- Playwright coverage for auth, refresh, logout, translation, storage hygiene,
+  the Injection Lab, and mobile overflow.
 
 ### Authentication
 
-The server-side authentication slice is implemented; the web and CLI clients
-that consume it are still planned.
+The server-side authentication slice and browser client are implemented; the CLI
+client is still planned.
 
 - Username/password registration protected by Cloudflare Turnstile.
 - Argon2id password hashing.
@@ -446,11 +464,10 @@ The verified self-hosting guide will cover:
 - backing up and upgrading PostgreSQL safely;
 - rotating credentials and removing an installation.
 
-The web application will be served by the self-hosted API container. The CLI
-will accept a named server profile or base URL, allowing one installation to be
-used from multiple computers without sharing server-side API keys. Users will
-still need to review Gemini and infrastructure-provider terms for their own
-deployment.
+The web application is served by the self-hosted API container. The CLI will
+accept a named server profile or base URL, allowing one installation to be used
+from multiple computers without sharing server-side API keys. Users will still
+need to review Gemini and infrastructure-provider terms for their own deployment.
 
 ## Learning and documentation
 
@@ -584,12 +601,14 @@ The initial public surfaces are:
 - versioned language list: <http://127.0.0.1:8000/api/v1/languages>
 - interactive API documentation: <http://127.0.0.1:8000/docs>
 - OpenAPI schema: <http://127.0.0.1:8000/openapi.json>
+- compiled web application: <http://127.0.0.1:8000/> when `WEB_DIST_PATH` points
+  to a production build.
 
 Registration and login return an access token plus user metadata, set an
 `HttpOnly`, `Secure`, `SameSite=Strict` refresh cookie scoped to
 `/api/v1/auth`, and also return the refresh token in the JSON body for
-non-browser clients. The future browser client must keep the access token in
-memory and ignore the body refresh token. `GET /api/v1/auth/me` requires an
+non-browser clients. The React client keeps the access token in memory and
+ignores the body refresh token. `GET /api/v1/auth/me` requires an
 `Authorization: Bearer <access-token>` header. Turnstile verification,
 Argon2id hashing, JWT validation, refresh rotation, reuse detection, and logout
 denylisting are active. Registration and login rate limits remain future
@@ -665,6 +684,73 @@ docker compose down
 This stops the containers and keeps the PostgreSQL named volume. These local
 development credentials are not suitable for a deployed environment.
 
+### Run the React web application
+
+Start the API as described above, then run the Vite development server:
+
+```powershell
+cd clients/web
+pnpm install
+pnpm dev
+```
+
+Open <http://127.0.0.1:5173>. Vite proxies `/api`, `/health`, `/docs`, and
+`/openapi.json` to <http://127.0.0.1:8000>, so development stays same-origin from
+the browser's perspective and refresh cookies keep their `/api/v1/auth` path.
+
+The client reads public build-time settings from `VITE_*` variables. Copy
+`clients/web/.env.example` to `clients/web/.env.local` when a different Turnstile
+setup is needed:
+
+- `VITE_TURNSTILE_MODE=mock` uses a test token and is only for local development
+  and Playwright. Local development already disables server-side Turnstile.
+- `VITE_TURNSTILE_MODE=live` loads Cloudflare Turnstile and requires
+  `VITE_TURNSTILE_SITE_KEY`. The site key is public and is embedded in the
+  bundle. The matching `TURNSTILE_SECRET_KEY` remains server-only. Production and
+  test site keys must come from separate Cloudflare configurations.
+
+Run the browser flows without a live API or Cloudflare account:
+
+```powershell
+pnpm test:e2e
+```
+
+Playwright builds the client with the mock challenge, starts `vite preview`, and
+intercepts `/api/v1` to test registration, login, transparent refresh, logout,
+translation signals, storage hygiene, the Injection Lab, and mobile overflow.
+
+To serve the compiled client from the API origin instead:
+
+```powershell
+cd clients/web
+$env:VITE_TURNSTILE_MODE = "mock"  # local same-origin demo only
+pnpm build
+cd ../..
+$env:WEB_DIST_PATH = (Resolve-Path clients/web/dist).Path
+uv run uvicorn translaguard.bootstrap:create_app --factory
+```
+
+Set `VITE_TURNSTILE_MODE=live` and a real site key for any build that faces the
+public internet.
+
+FastAPI serves the SPA history fallback at non-API paths, hashed assets with a
+long-lived immutable cache policy, and `index.html` with `no-cache`. Unknown
+`/api`, `/health`, `/docs`, and `/openapi.json` paths never fall back to the SPA.
+The root `Dockerfile` builds the React app in a Node stage, copies the assets
+into the Python runtime image, and sets `WEB_DIST_PATH=/app/web`:
+
+```powershell
+docker build `
+  --build-arg VITE_TURNSTILE_MODE=live `
+  --build-arg VITE_TURNSTILE_SITE_KEY=<public-site-key> `
+  -t translaguard .
+```
+
+The Node stage rejects a live build without a site key and rejects unknown
+Turnstile modes. The runtime container uses the same server environment variables
+as the API, including the server-only Turnstile secret, database, Redis, JWT, and
+cache keys.
+
 ### Run the current quality checks
 
 ```powershell
@@ -672,6 +758,11 @@ uv run pytest
 uv run ruff check src tests migrations scripts
 uv run mypy src tests
 uv run python scripts/benchmark_warm_cache.py --iterations 200
+
+cd clients/web
+pnpm lint
+pnpm build
+pnpm test:e2e
 ```
 
 The benchmark uses `fakeredis` and a fake provider, so it never consumes Gemini
@@ -693,8 +784,10 @@ uv run pytest -m "integration and not ollaya and not gemini"
 - PostgreSQL migration upgrade, drift check, authentication and translation-usage
   repository integration tests (including concurrent refresh), downgrade, and
   re-upgrade against a service container;
-- Docker Compose configuration parsing plus a live PostgreSQL/Redis health check;
-- web client linting and production build.
+- Docker Compose configuration parsing, a live PostgreSQL/Redis health check, and
+  a production Docker image build;
+- web client linting, production build, and Playwright auth/translation flows
+  against a route-mocked API.
 
 The live Ollaya and Gemini contract tests remain opt-in and are not part of CI.
 Run the harmless one-request Gemini fixture only when a real key is configured:
@@ -713,7 +806,6 @@ The best architectural entry points are:
 Later milestones will add verified workflows for:
 
 - running the complete stack with Docker Compose;
-- running the backend and web client separately for development;
 - installing and configuring the CLI;
 - creating Gemini, Neon, Upstash, and Turnstile free-plan resources;
 - managing local and hosted secrets safely;
@@ -741,7 +833,10 @@ Later milestones will add verified workflows for:
 - [x] Add encrypted caching, rate limiting, retries, metadata persistence, and
       the usage endpoint (translation slice; registration/login limits remain
       future hardening).
-- [ ] Build the React web application.
+- [x] Build the React web application (registration/login, transparent refresh,
+      same-origin translation, cache/latency/usage indicators, Injection Lab,
+      responsive notices, CSP, Playwright flows, and API-served production
+      assets verified in CI).
 - [ ] Build the Typer CLI.
 - [ ] Complete hardening, benchmarks, and deployment verification.
 - [ ] Add open-source community files and publish the first release.

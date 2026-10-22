@@ -228,4 +228,5 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         auth_cookies=auth_cookies,
         translation=translation,
         usage=translation_usage,
+        web_dist_path=resolved_settings.web_dist_path,
     )

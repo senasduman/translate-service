@@ -1,5 +1,7 @@
 """FastAPI application factory for the HTTP presentation layer."""
 
+from pathlib import Path
+
 from fastapi import FastAPI
 from starlette.types import Lifespan
 
@@ -10,11 +12,15 @@ from translaguard.application.translation_usage import GetTranslationUsage
 from translaguard.presentation.http.auth.routes import AuthCookies
 from translaguard.presentation.http.auth.routes import router as auth_router
 from translaguard.presentation.http.errors import install_error_handlers
-from translaguard.presentation.http.middleware import RequestContextMiddleware
+from translaguard.presentation.http.middleware import (
+    RequestContextMiddleware,
+    SecurityHeadersMiddleware,
+)
 from translaguard.presentation.http.routes.health import router as health_router
 from translaguard.presentation.http.translation.routes import (
     router as translation_router,
 )
+from translaguard.presentation.http.web import install_web_assets
 
 
 def create_http_app(
@@ -27,6 +33,7 @@ def create_http_app(
     auth_cookies: AuthCookies | None = None,
     translation: TranslateText | None = None,
     usage: GetTranslationUsage | None = None,
+    web_dist_path: Path | None = None,
 ) -> FastAPI:
     """Create an isolated HTTP application from explicit public metadata."""
 
@@ -45,10 +52,13 @@ def create_http_app(
     app.state.translation = translation
     app.state.usage = usage
     app.add_middleware(RequestContextMiddleware)
+    app.add_middleware(SecurityHeadersMiddleware)
     install_error_handlers(app)
     app.include_router(health_router)
     if authentication is not None:
         app.include_router(auth_router)
     if authentication is not None and translation is not None:
         app.include_router(translation_router)
+    if web_dist_path is not None:
+        install_web_assets(app, web_dist_path)
     return app

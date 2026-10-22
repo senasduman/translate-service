@@ -1,75 +1,53 @@
-# React + TypeScript + Vite
+# TranslaGuard web client
 
-This template provides a minimal setup to get React working in Vite with HMR and some ESLint rules.
+React 19, TypeScript, and Vite client for the TranslaGuard demo. The browser
+calls the same-origin `/api/v1` contract; it does not import Python code.
 
-Currently, two official plugins are available:
+## Development
 
-- [@vitejs/plugin-react](https://github.com/vitejs/vite-plugin-react/blob/main/packages/plugin-react) uses [Oxc](https://oxc.rs)
-- [@vitejs/plugin-react-swc](https://github.com/vitejs/vite-plugin-react/blob/main/packages/plugin-react-swc) uses [SWC](https://swc.rs/)
+Start the API from the repository root, then:
 
-## React Compiler
-
-The React Compiler is not enabled on this template because of its impact on dev & build performances. To add it, see [this documentation](https://react.dev/learn/react-compiler/installation).
-
-## Expanding the ESLint configuration
-
-If you are developing a production application, we recommend updating the configuration to enable type-aware lint rules:
-
-```js
-export default defineConfig([
-  globalIgnores(['dist']),
-  {
-    files: ['**/*.{ts,tsx}'],
-    extends: [
-      // Other configs...
-
-      // Remove tseslint.configs.recommended and replace with this
-      tseslint.configs.recommendedTypeChecked,
-      // Alternatively, use this for stricter rules
-      tseslint.configs.strictTypeChecked,
-      // Optionally, add this for stylistic rules
-      tseslint.configs.stylisticTypeChecked,
-
-      // Other configs...
-    ],
-    languageOptions: {
-      parserOptions: {
-        project: ['./tsconfig.node.json', './tsconfig.app.json'],
-        tsconfigRootDir: import.meta.dirname,
-      },
-      // other options...
-    },
-  },
-])
-
+```powershell
+pnpm install
+pnpm dev
 ```
 
-You can also install [eslint-plugin-react-x](https://github.com/Rel1cx/eslint-react/tree/main/packages/plugins/eslint-plugin-react-x) and [eslint-plugin-react-dom](https://github.com/Rel1cx/eslint-react/tree/main/packages/plugins/eslint-plugin-react-dom) for React-specific lint rules:
+Vite serves <http://127.0.0.1:5173> and proxies `/api`, `/health`, `/docs`, and
+`/openapi.json` to <http://127.0.0.1:8000>. For a different API target:
 
-```js
-// eslint.config.js
-import reactX from 'eslint-plugin-react-x'
-import reactDom from 'eslint-plugin-react-dom'
-
-export default defineConfig([
-  globalIgnores(['dist']),
-  {
-    files: ['**/*.{ts,tsx}'],
-    extends: [
-      // Other configs...
-      // Enable lint rules for React
-      reactX.configs['recommended-typescript'],
-      // Enable lint rules for React DOM
-      reactDom.configs.recommended,
-    ],
-    languageOptions: {
-      parserOptions: {
-        project: ['./tsconfig.node.json', './tsconfig.app.json'],
-        tsconfigRootDir: import.meta.dirname,
-      },
-      // other options...
-    },
-  },
-])
-
+```powershell
+$env:VITE_API_PROXY_TARGET = "http://127.0.0.1:8001"
+pnpm dev
 ```
+
+Copy `.env.example` to `.env.local` to change public build-time settings.
+`VITE_TURNSTILE_MODE=mock` is for local development and Playwright only. A
+production build must use `VITE_TURNSTILE_MODE=live` and a public
+`VITE_TURNSTILE_SITE_KEY`; the Turnstile secret key is server-only and must never
+appear in a `VITE_*` variable.
+
+## Checks
+
+```powershell
+pnpm lint
+pnpm build
+pnpm exec playwright install chromium
+pnpm test:e2e
+```
+
+Playwright builds with the mock challenge, starts `vite preview`, and route-mocks
+`/api/v1`, so the tests need no live API, database, Redis, Gemini key, or
+Cloudflare account.
+
+## Production assets
+
+`pnpm build` writes `dist/`. For a local same-origin demo, set
+`VITE_TURNSTILE_MODE=mock` before building; production builds must use the live
+mode and a real site key. The root Dockerfile builds this directory in a Node
+stage and copies it into the Python image at `/app/web`. FastAPI serves it when
+`WEB_DIST_PATH` points at the build, using a guarded SPA history fallback,
+immutable caching for hashed assets, and `no-cache` for `index.html`.
+
+The production bundle is not cross-origin: access tokens are held only in
+memory, and the refresh token travels in a scoped `HttpOnly` cookie. See
+[ADR-0009](../../docs/adr/0009-browser-credentials-and-same-origin-spa.md).

@@ -114,8 +114,10 @@ All business endpoints are placed under `/api/v1`.
 | `GET` | `/health/live` | Confirm that the process is alive |
 | `GET` | `/health/ready` | Confirm PostgreSQL and Redis readiness |
 
-The interactive API documentation remains available at `/docs`. The React
-application will be served at `/` when the web milestone is complete.
+The interactive API documentation remains available at `/docs`. When
+`WEB_DIST_PATH` points to a compiled frontend, the React application is served
+from `/` on the same origin. Unknown API and health paths do not fall through to
+the SPA.
 
 ### Authentication request contract
 
@@ -149,6 +151,40 @@ denylisting, and the cookie/body transport. Registration and login rate limits
 remain future authentication hardening. Access JWTs issued before a reuse-triggered family
 revocation are not individually linked to session rows in version one, so they
 remain valid for at most their fifteen-minute lifetime.
+
+### Browser client and static delivery
+
+The web client is a React 19 and TypeScript application under `clients/web`. It
+calls the same-origin `/api/v1` contract and never imports Python code.
+
+- The access token lives in a module-scoped API client. It is never written to
+  `localStorage`, `sessionStorage`, IndexedDB, or a readable cookie.
+- The refresh token is accepted only through the scoped `HttpOnly` cookie. The
+  client ignores the refresh token in the response body.
+- The client schedules a refresh shortly before access-token expiry. A `401`
+  response also triggers one shared refresh attempt and one retry, so concurrent
+  requests do not start parallel refresh rotations.
+- Login, registration, logout, languages, usage, and translation failures are
+  mapped from RFC 9457 problem responses into accessible inline messages.
+- `VITE_TURNSTILE_MODE` selects `live` or `mock`. Live mode requires a public
+  `VITE_TURNSTILE_SITE_KEY`; mock mode emits a deterministic test token and is
+  limited to local development and Playwright. The server secret is never placed
+  in a `VITE_*` variable.
+- The Vite development server proxies `/api`, `/health`, `/docs`, and
+  `/openapi.json` to the API. Production builds are copied into the runtime
+  image and served by FastAPI from `WEB_DIST_PATH`.
+- FastAPI serves hashed assets from `/assets` with an immutable cache policy,
+  serves `index.html` with `no-cache`, and applies a guarded history fallback.
+  `/api`, `/health`, `/docs`, and `/openapi.json` are excluded from the fallback.
+- A security-header middleware adds `nosniff`, `DENY` framing, a no-referrer
+  policy, a restrictive permissions policy, HSTS on HTTPS requests, and a CSP
+  that permits the bundle and Cloudflare Turnstile. Swagger UI is exempt from the
+  CSP so its CDN assets continue to work.
+
+Playwright tests build the client with the mock challenge and route-mock the API.
+They cover registration, login, transparent refresh, logout, translation
+indicators, persistent-storage hygiene, the Injection Lab, and mobile overflow
+without requiring a live database, Redis, Gemini, or Cloudflare account.
 
 ### Translation request
 
@@ -469,12 +505,20 @@ claim.
 
 ## 10. Runtime and deployment topology
 
-The production container uses a multi-stage build:
+The root `Dockerfile` implements a multi-stage build:
 
-1. build the React application in a Node stage;
-2. install locked Python production dependencies in a Python build stage;
-3. copy only required artifacts into a small runtime image;
-4. run one Uvicorn worker to stay inside the free instance memory limit.
+1. install the locked pnpm dependencies and build the React application in a
+   Node stage;
+2. install locked Python production dependencies with `uv` in a Python stage;
+3. copy the source, migrations, and compiled frontend into the runtime image;
+4. set `WEB_DIST_PATH=/app/web`, drop to a non-root user, and run one Uvicorn
+   worker to stay inside the free instance memory limit.
+
+`VITE_TURNSTILE_MODE` and `VITE_TURNSTILE_SITE_KEY` are build arguments because
+Vite embeds them into the browser bundle. The public site key is not a secret;
+the matching `TURNSTILE_SECRET_KEY` is supplied only at runtime. CI builds the
+image with the mock challenge to verify the frontend and Python stages without
+production credentials.
 
 The service connects to Neon and Upstash over TLS. Render terminates public TLS
 and performs the `/health/live` check. Production secrets are configured in the

@@ -90,8 +90,8 @@ envelope, strict Pydantic schema with `additionalProperties: false`, language
 allowlist, input/output bounds, authenticated `/api/v1/translations` endpoint,
 versioned `/api/v1/languages` endpoint, metadata-only structured events, mocked
 provider tests, HTTP contract tests, and an opt-in live Gemini test are in place.
-M2 writes no translation rows to PostgreSQL. Cache, rate limits, retries,
-metadata persistence, and the usage endpoint remain Milestone 3.
+M2 wrote no translation rows to PostgreSQL. Cache, rate limits, retries,
+metadata persistence, and the usage endpoint were deferred to Milestone 3.
 
 The default model is `gemini-3.8-flash`. The original design targeted
 `gemini-2.5-flash`, but the provider now rejects that model for new API users.
@@ -126,6 +126,28 @@ latency required a 60-second timeout.
 - Redis contains no plaintext source or translation.
 - Cache hits and provider attempts consume the intended separate limits.
 - Warm performance is reported by a repeatable command, not an anecdote.
+
+Implementation status: complete for the translation slice. The repository now
+contains HMAC-SHA256 cache keys, AES-GCM cache values with the cache key as
+authenticated data, a 24-hour default TTL, a Redis owner-token lock with cache
+recheck, user request and provider-attempt token buckets, rate-limit headers,
+`Retry-After` error responses, jittered retries, provider quota-error mapping,
+metadata persistence to `translation_usage`, and the authenticated
+`GET /api/v1/usage` endpoint.
+
+Verification includes fake-provider tests for warm hits, separate request and
+provider budgets, retry attempts, quota errors, and concurrent miss coalescing.
+Cache tests inspect raw Redis values and prove plaintext is absent; tampered
+values are rejected as misses. The repeatable warm-cache command is:
+
+```powershell
+uv run python scripts/benchmark_warm_cache.py --iterations 200
+```
+
+It uses `fakeredis` and a fake provider, reports p50/p95/p99 warm-cache latency,
+and verifies one provider call. It does not measure Upstash network latency or
+cold start. Registration and login rate limits remain future authentication
+hardening rather than part of this translation-resilience status.
 
 ## Milestone 4 — React demo
 

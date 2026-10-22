@@ -1,3 +1,4 @@
+import base64
 from typing import Any
 
 import pytest
@@ -29,12 +30,16 @@ def _test_key_pair() -> tuple[str, str]:
 
 
 TEST_PRIVATE_KEY, TEST_PUBLIC_KEY = _test_key_pair()
+TEST_CACHE_HMAC_KEY = base64.urlsafe_b64encode(b"h" * 32).decode("ascii")
+TEST_CACHE_ENCRYPTION_KEY = base64.urlsafe_b64encode(b"e" * 32).decode("ascii")
 
 
 def build_settings(**overrides: Any) -> Settings:
     values: dict[str, Any] = {
         "database_url": "postgresql+asyncpg://user:password@localhost/db",
         "redis_url": "redis://localhost:6379/0",
+        "cache_hmac_key": TEST_CACHE_HMAC_KEY,
+        "cache_encryption_key": TEST_CACHE_ENCRYPTION_KEY,
         "jwt_private_key": TEST_PRIVATE_KEY,
         "jwt_public_key": TEST_PUBLIC_KEY,
         "turnstile_enabled": False,

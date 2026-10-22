@@ -33,7 +33,7 @@ terms and free-plan limitations still apply.
 Fixed JSON keys are only one layer and must not be described as complete prompt
 injection prevention.
 
-The M2 boundary implements these controls:
+The translation boundary implements these controls:
 
 1. A server-owned, immutable system instruction defines a single translation
    task and says that instructions inside `text` are data to translate.
@@ -122,17 +122,24 @@ JWTs are not linked to session rows; they expire within fifteen minutes.
 - Login performs a dummy hash for unknown usernames and returns one generic
   failure for unknown users, wrong passwords, and disabled accounts.
 - Registration and login rate limits, including combined IP and normalized-
-  username buckets, remain Milestone 3 work.
+  username buckets, remain future authentication hardening. They are not
+  implemented in the current translation-resilience slice.
 - Translation requires an authenticated user and a bounded, allowlisted request.
-  Per-user, per-minute, per-day cache-miss, and global-provider budgets remain
-  Milestone 3 work. Until then, any authenticated user can consume provider
-  quota, so the M2 API must not be exposed as a public production service.
-- Rate-limit keys will use a server-side HMAC of network identifiers rather than
-  raw IP addresses.
-- M2 provider calls use a bounded 60-second timeout and no retries. Milestone 3
-  adds retry limits that cannot bypass global quota accounting.
-- Identical cache misses will use a Redis lock in Milestone 3 to prevent a
-  request stampede.
+  A per-user request token bucket applies to every request, including cache
+  hits. Separate per-user and global provider-attempt token buckets are consumed
+  only for real Gemini attempts. Defaults are 30 requests/user/minute, 100
+  provider attempts/user/day-sized bucket, 30 provider attempts/minute globally,
+  and 500 provider attempts/day-sized bucket globally.
+- Provider attempts are reserved before each retry, so retries cannot bypass
+  global quota accounting. Provider quota errors are not retried.
+- Cache hits bypass provider budgets because they do not call Gemini.
+- Identical cache misses use a Redis `SET NX PX` owner lock with a token-checked
+  release. Waiters recheck the cache and never start a parallel provider call.
+  Limiter and lock failures fail closed; cache read/write failures are best
+  effort.
+- Rate-limit keys for authenticated translation budgets use user UUIDs and
+  contain no text. Future IP-based authentication limits must use a server-side
+  HMAC of network identifiers rather than raw IP addresses.
 
 Turnstile reduces automated registration but does not prove identity or prevent
 all human-assisted abuse. A future production service would add verified
@@ -140,12 +147,12 @@ identity, anomaly detection, and an administrative suspension workflow.
 
 ## 6. Data handling and privacy
 
-In M2, the application writes no translation rows to PostgreSQL and emits one
-metadata-only structured log event per provider attempt. The event includes user
-ID, language codes, character counts, provider, model, cache flag, latency,
-outcome, error code, and token counts. It contains no text. PostgreSQL metadata
-persistence, the usage endpoint, and the encrypted Redis cache arrive in
-Milestone 3. Every storage and log layer must not contain:
+The application persists metadata only. It emits one metadata-only event per
+translation request to structured logs and, best effort with a bounded timeout,
+to the `translation_usage` PostgreSQL table. The event includes user ID, language
+codes, character counts, provider, model, cache flag, latency, outcome, error
+code, token counts, and provider-attempt count. It contains no text. Every
+storage and log layer must not contain:
 
 - source or translated text;
 - prompts or complete Gemini responses;
@@ -153,10 +160,14 @@ Milestone 3. Every storage and log layer must not contain:
 - Turnstile challenge tokens;
 - raw IP addresses or full user-agent strings.
 
-When the Milestone 3 cache is added, Redis will temporarily contain translation
-results. Cache keys will use HMAC and cache values AES-GCM with a 24-hour TTL.
-Authentication secrets, cache encryption keys, and cache HMAC keys will be
-separate.
+Redis temporarily contains translation results for the cache TTL (24 hours by
+default). Cache keys are HMAC-SHA256 values; values are AES-GCM authenticated
+encryption envelopes with the cache key as additional data. Authentication
+secrets, cache encryption keys, and cache HMAC keys are separate. Redis
+limiter and lock keys contain user UUIDs, timestamps, counters, and HMAC-derived
+cache identifiers, never source text or translated text. A cache read failure or
+authentication-tag mismatch is treated as a miss; a limiter or lock failure is
+reported as `503`.
 
 Gemini Free Tier data can be used by Google to improve its products. The web UI,
 CLI help, and README must warn users not to submit secrets, regulated data, or
@@ -168,9 +179,9 @@ change what is sent to Gemini.
 - HTTPS only in production.
 - Explicit allowed hosts and same-origin web deployment.
 - CORS disabled unless a documented external origin is later required.
-- Request body and header-size limits at the deployment/proxy layer. M2 validates
-  the text length after FastAPI has parsed the JSON body; an earlier body limit
-  remains planned.
+- Request body and header-size limits at the deployment/proxy layer. The service
+  validates text length after FastAPI has parsed the JSON body; an earlier body
+  limit remains planned.
 - Exact request content type and safe response content type validation.
 - Restrictive security headers, including CSP suitable for the React bundle and
   Cloudflare Turnstile.
@@ -189,15 +200,22 @@ Expected secrets include:
 
 - `GEMINI_API_KEY`;
 - `DATABASE_URL`;
-- `UPSTASH_REDIS_URL`;
+- `REDIS_URL` (the Upstash connection string in production);
 - `JWT_PRIVATE_KEY` and `JWT_PUBLIC_KEY`;
 - `CACHE_ENCRYPTION_KEY` and `CACHE_HMAC_KEY`;
 - `TURNSTILE_SECRET_KEY`;
 - a protected metrics token and deploy hook where enabled.
 
-Secrets must be rotatable without code changes. Logging configuration includes
-key-name and header redaction as a second line of defense, but redaction is not a
-substitute for avoiding sensitive logs.
+Cache keys must be different URL-safe base64 values that decode to exactly 32
+bytes. `scripts/generate_dev_keys.py --write .env --cache-only` adds or rotates
+them locally without changing the JWT keys. Rotating either cache key makes
+existing encrypted entries unreadable; old entries expire within the configured
+cache TTL. Rotating the HMAC key changes every cache key, so stale values are
+simply never read. Rotating the encryption key leaves old entries undecryptable
+and they are treated as misses and deleted. Production must rotate both together
+during a controlled cache flush. Secrets must be rotatable without code changes.
+Logging configuration includes key-name and header redaction as a second line of
+defense, but redaction is not a substitute for avoiding sensitive logs.
 
 ## 9. Failure policy
 
@@ -205,13 +223,15 @@ substitute for avoiding sensitive logs.
 | --- | --- |
 | Invalid or expired JWT | `401` with a stable public error code |
 | Authorization failure | `403` without resource details |
-| User or provider limit | `429` with `Retry-After` |
-| Gemini unavailable | Bounded timeout, then `503`; retries arrive in M3; no hidden fallback |
-| Gemini schema violation | Reject, log a metadata-only failure event, return `503` |
-| Redis unavailable | Protected auth operations fail closed with `503`; M3 translation cache/limits also fail closed |
+| User or provider limit | `429` with `Retry-After` and the known rate-limit headers |
+| Gemini unavailable | Bounded 60-second timeout per attempt, up to three jittered attempts, then `503`; no hidden fallback |
+| Gemini quota exhausted | Do not retry; return `503 TRANSLATION_PROVIDER_QUOTA_EXHAUSTED` |
+| Gemini schema violation | Reject without retry, log a metadata-only failure event, return `503` |
+| Redis limiter or lock unavailable | Fail closed with `503`; do not call Gemini without quota and stampede protection |
+| Redis cache read/write error while limiter and lock are healthy | Best effort: treat a read failure as a miss and return a successful provider result even if the write fails. A full Redis outage still fails closed at the limiter. |
 | PostgreSQL unavailable | Auth fails; readiness fails; no local persistence fallback |
-| Cache write failure after translation | Milestone 3 behavior: return the validated result and log a sanitized failure |
-| Metadata event sink failure | Return the validated result; event delivery is best effort |
+| Metadata event sink failure | Return the validated result; each event sink is best effort and isolated |
+| Cache value authentication failure | Treat as a miss and delete the corrupted entry through the best-effort cache adapter |
 | Turnstile unavailable | New registration fails closed; normal login remains available |
 
 ## 10. Verification checklist
@@ -222,12 +242,14 @@ substitute for avoiding sensitive logs.
   signature.
 - Refresh-token tests cover replay, concurrent rotation, logout, and family
   revocation.
-- Rate-limit tests cover boundary timing, cache hits, and provider retries.
+- Rate-limit tests cover denial, provider-budget separation, cache hits, and
+  provider retries.
 - Injection tests require exact structured output and reject extra keys.
-- M2 tests prove that provider exceptions and text are absent from problem
-  responses and metadata events.
-- Cache tests prove that plaintext is not visible in Redis (Milestone 3).
-- CI runs Ruff, mypy, pytest, Bandit, pip-audit, Gitleaks, and Trivy.
+- Tests prove that provider exceptions and text are absent from problem
+  responses, logs, Redis values, and usage metadata.
+- Cache tests prove that plaintext is not visible in Redis, tampering is a miss,
+  and concurrent identical misses make one provider call.
+- CI runs Ruff, mypy, pytest, migration checks, and the Docker Compose checks.
 - Performance and security claims are added to the CV only after a repeatable
   report is committed.
 

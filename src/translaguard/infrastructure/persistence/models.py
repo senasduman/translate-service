@@ -6,9 +6,11 @@ from datetime import datetime
 from uuid import UUID
 
 from sqlalchemy import (
+    Boolean,
     DateTime,
     ForeignKey,
     Index,
+    Integer,
     String,
     UniqueConstraint,
     Uuid,
@@ -64,4 +66,43 @@ class RefreshSessionRecord(Base):
     )
     revoked_at: Mapped[datetime | None] = mapped_column(
         DateTime(timezone=True), nullable=True
+    )
+
+
+class TranslationUsageRecord(Base):
+    __tablename__ = "translation_usage"
+    __table_args__ = (
+        Index("ix_translation_usage_user_created", "user_id", "created_at"),
+        Index("ix_translation_usage_created_at", "created_at"),
+    )
+
+    id: Mapped[UUID] = mapped_column(Uuid, primary_key=True)
+    user_id: Mapped[UUID] = mapped_column(
+        ForeignKey(
+            "users.id",
+            ondelete="CASCADE",
+            name="fk_translation_usage_user_id_users",
+        ),
+        nullable=False,
+    )
+    requested_source_language: Mapped[str] = mapped_column(
+        String(16), nullable=False
+    )
+    detected_source_language: Mapped[str | None] = mapped_column(
+        String(16), nullable=True
+    )
+    target_language: Mapped[str] = mapped_column(String(16), nullable=False)
+    input_characters: Mapped[int] = mapped_column(Integer, nullable=False)
+    output_characters: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    provider: Mapped[str] = mapped_column(String(32), nullable=False)
+    model: Mapped[str] = mapped_column(String(64), nullable=False)
+    cached: Mapped[bool] = mapped_column(Boolean, nullable=False)
+    latency_ms: Mapped[int] = mapped_column(Integer, nullable=False)
+    outcome: Mapped[str] = mapped_column(String(16), nullable=False)
+    error_code: Mapped[str | None] = mapped_column(String(64), nullable=True)
+    input_tokens: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    output_tokens: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    provider_attempts: Mapped[int] = mapped_column(Integer, nullable=False)
+    created_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), nullable=False
     )

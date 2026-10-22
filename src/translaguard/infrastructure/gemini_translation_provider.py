@@ -17,15 +17,17 @@ from translaguard.domain.translation import (
     AUTO_LANGUAGE,
     MAX_TRANSLATED_CHARACTERS,
     SUPPORTED_LANGUAGE_CODES,
+    TRANSLATION_PROMPT_VERSION,
     LanguageCode,
     ProviderTranslation,
     SourceText,
+    TranslationProviderQuotaExhausted,
     TranslationProviderUnavailable,
     TranslationResponseInvalid,
     TranslationUnavailable,
 )
 
-PROMPT_VERSION = "translation-json-v1"
+PROMPT_VERSION = TRANSLATION_PROMPT_VERSION
 PROVIDER_NAME = "gemini"
 logger = structlog.get_logger(__name__)
 
@@ -138,13 +140,16 @@ class GeminiTranslationProvider:
                     config=config,
                 )
         except Exception as error:  # noqa: BLE001 - the SDK boundary normalizes all failures.
+            provider_code = getattr(error, "code", None)
             logger.warning(
                 "translation_provider_call_failed",
                 provider=PROVIDER_NAME,
                 model=self._model,
                 error_type=type(error).__name__,
-                provider_code=getattr(error, "code", None),
+                provider_code=provider_code,
             )
+            if _is_quota_exhausted(error, provider_code):
+                raise TranslationProviderQuotaExhausted from None
             raise TranslationProviderUnavailable from None
 
         try:
@@ -200,6 +205,13 @@ class DisabledTranslationProvider:
 
     async def aclose(self) -> None:
         return None
+
+
+def _is_quota_exhausted(error: Exception, code: Any) -> bool:
+    if str(code).upper() in {"429", "RESOURCE_EXHAUSTED"}:
+        return True
+    status = getattr(error, "status", None)
+    return str(status).upper() == "RESOURCE_EXHAUSTED"
 
 
 def _usage_value(usage: Any, name: str) -> int | None:

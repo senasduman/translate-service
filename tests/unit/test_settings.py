@@ -1,3 +1,4 @@
+import base64
 from typing import Any
 
 import pytest
@@ -27,6 +28,8 @@ def _test_key_pair() -> tuple[str, str]:
 
 
 TEST_PRIVATE_KEY, TEST_PUBLIC_KEY = _test_key_pair()
+TEST_CACHE_HMAC_KEY = base64.urlsafe_b64encode(b"h" * 32).decode("ascii")
+TEST_CACHE_ENCRYPTION_KEY = base64.urlsafe_b64encode(b"e" * 32).decode("ascii")
 
 
 def settings_from_values(values: dict[str, Any]) -> Settings:
@@ -43,6 +46,8 @@ def build_settings(**overrides: Any) -> Settings:
             "@localhost:5432/translaguard"
         ),
         "redis_url": "redis://localhost:6379/0",
+        "cache_hmac_key": TEST_CACHE_HMAC_KEY,
+        "cache_encryption_key": TEST_CACHE_ENCRYPTION_KEY,
         "jwt_private_key": TEST_PRIVATE_KEY,
         "jwt_public_key": TEST_PUBLIC_KEY,
         "turnstile_enabled": False,
@@ -73,7 +78,26 @@ def test_hides_secrets_in_representation() -> None:
     assert "gemini-secret-value" not in representation
     assert "decision-secret-value" not in representation
     assert "turnstile-secret-value" not in representation
+    assert TEST_CACHE_HMAC_KEY not in representation
+    assert TEST_CACHE_ENCRYPTION_KEY not in representation
     assert "BEGIN PRIVATE KEY" not in representation
+
+
+def test_requires_both_cache_keys() -> None:
+    with pytest.raises(ValidationError, match="cache_hmac_key"):
+        settings_from_values(
+            {
+                "database_url": (
+                    "postgresql+asyncpg://translaguard:local-password"
+                    "@localhost:5432/translaguard"
+                ),
+                "redis_url": "redis://localhost:6379/0",
+                "cache_encryption_key": TEST_CACHE_ENCRYPTION_KEY,
+                "jwt_private_key": TEST_PRIVATE_KEY,
+                "jwt_public_key": TEST_PUBLIC_KEY,
+                "turnstile_enabled": False,
+            }
+        )
 
 
 def test_requires_turnstile_secret_when_enabled() -> None:
@@ -132,6 +156,30 @@ def test_rejects_invalid_gemini_limits() -> None:
 
     with pytest.raises(ValidationError, match="GEMINI_MAX_OUTPUT_TOKENS"):
         build_settings(gemini_max_output_tokens=0)
+
+
+def test_rejects_invalid_cache_keys() -> None:
+    with pytest.raises(ValidationError, match="CACHE_HMAC_KEY"):
+        build_settings(cache_hmac_key="not-base64")
+
+    with pytest.raises(ValidationError, match="32 bytes"):
+        build_settings(
+            cache_hmac_key=base64.urlsafe_b64encode(b"short").decode("ascii")
+        )
+
+    with pytest.raises(ValidationError, match="must differ"):
+        build_settings(cache_encryption_key=TEST_CACHE_HMAC_KEY)
+
+
+def test_rejects_invalid_translation_resilience_limits() -> None:
+    with pytest.raises(ValidationError, match="TRANSLATION_RETRY_MAX_ATTEMPTS"):
+        build_settings(translation_retry_max_attempts=0)
+
+    with pytest.raises(ValidationError, match="TRANSLATION_LOCK_WAIT_SECONDS"):
+        build_settings(translation_lock_wait_seconds=999)
+
+    with pytest.raises(ValidationError, match="TRANSLATION_EVENT_TIMEOUT_SECONDS"):
+        build_settings(translation_event_timeout_seconds=0)
 
 
 def test_requires_decision_key_when_decisions_are_enabled() -> None:

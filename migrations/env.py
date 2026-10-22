@@ -18,6 +18,7 @@ from translaguard.infrastructure.persistence.base import Base
 # and `alembic check` compare the migrations against the real schema.
 from translaguard.infrastructure.persistence.models import (  # noqa: F401
     RefreshSessionRecord,
+    TranslationUsageRecord,
     UserRecord,
 )
 

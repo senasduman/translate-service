@@ -9,6 +9,7 @@ from structlog.testing import capture_logs
 from translaguard.domain.translation import (
     LanguageCode,
     SourceText,
+    TranslationProviderQuotaExhausted,
     TranslationProviderUnavailable,
     TranslationResponseInvalid,
 )
@@ -198,6 +199,25 @@ async def test_provider_error_is_normalized_without_leaking_details() -> None:
     assert logs[0]["event"] == "translation_provider_call_failed"
     assert logs[0]["error_type"] == "RuntimeError"
     assert "secret source text" not in str(logs[0])
+
+
+async def test_provider_quota_error_is_not_reported_as_generic_failure() -> None:
+    class QuotaError(Exception):
+        code = 429
+
+    provider = build_provider(FakeClient(FakeModels(error=QuotaError("quota"))))
+
+    with (
+        capture_logs() as logs,
+        pytest.raises(TranslationProviderQuotaExhausted),
+    ):
+        await provider.translate(
+            text=SourceText("Hello"),
+            source_language=LanguageCode("en"),
+            target_language=LanguageCode("tr"),
+        )
+
+    assert logs[0]["provider_code"] == 429
 
 
 async def test_provider_timeout_is_normalized() -> None:

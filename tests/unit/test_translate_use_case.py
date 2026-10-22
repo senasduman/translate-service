@@ -58,7 +58,7 @@ class FakeRecorder:
         self.events: list[TranslationEvent] = []
         self.fail = fail
 
-    def record(self, event: TranslationEvent) -> None:
+    async def record(self, event: TranslationEvent) -> None:
         if self.fail:
             raise RuntimeError("metadata sink unavailable")
         self.events.append(event)

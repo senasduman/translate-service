@@ -1,5 +1,7 @@
 """Validated application configuration loaded from the environment."""
 
+import base64
+import binascii
 from enum import StrEnum
 from typing import Literal, Self
 
@@ -37,6 +39,8 @@ class Settings(BaseSettings):
 
     database_url: SecretStr
     redis_url: SecretStr
+    cache_hmac_key: SecretStr
+    cache_encryption_key: SecretStr
 
     jwt_private_key: SecretStr
     jwt_public_key: SecretStr
@@ -63,6 +67,18 @@ class Settings(BaseSettings):
     gemini_model: str = "gemini-3.8-flash"
     gemini_timeout_seconds: float = 60.0
     gemini_max_output_tokens: int = 8_192
+
+    translation_cache_ttl_seconds: int = 86_400
+    translation_lock_ttl_seconds: int = 240
+    translation_lock_wait_seconds: float = 30.0
+    translation_retry_max_attempts: int = 3
+    translation_retry_base_seconds: float = 0.25
+    translation_retry_max_seconds: float = 2.0
+    translation_user_requests_per_minute: int = 30
+    translation_user_provider_attempts_per_day: int = 100
+    translation_global_provider_attempts_per_minute: int = 30
+    translation_global_provider_attempts_per_day: int = 500
+    translation_event_timeout_seconds: float = 2.0
 
     decision_enabled: bool = False
     decision_mode: DecisionMode = DecisionMode.SHADOW
@@ -110,6 +126,58 @@ class Settings(BaseSettings):
                     "TURNSTILE_EXPECTED_HOSTNAME is required in production"
                 )
 
+        hmac_key = self._decode_cache_key(
+            self.cache_hmac_key, "CACHE_HMAC_KEY"
+        )
+        encryption_key = self._decode_cache_key(
+            self.cache_encryption_key, "CACHE_ENCRYPTION_KEY"
+        )
+        if hmac_key == encryption_key:
+            raise ValueError("CACHE_HMAC_KEY and CACHE_ENCRYPTION_KEY must differ")
+
+        if self.translation_cache_ttl_seconds < 1:
+            raise ValueError("TRANSLATION_CACHE_TTL_SECONDS must be positive")
+        if self.translation_lock_ttl_seconds < 1:
+            raise ValueError("TRANSLATION_LOCK_TTL_SECONDS must be positive")
+        if not 0 <= self.translation_lock_wait_seconds <= self.translation_lock_ttl_seconds:
+            raise ValueError(
+                "TRANSLATION_LOCK_WAIT_SECONDS must be between 0 and "
+                "TRANSLATION_LOCK_TTL_SECONDS"
+            )
+        if not 1 <= self.translation_retry_max_attempts <= 5:
+            raise ValueError("TRANSLATION_RETRY_MAX_ATTEMPTS must be between 1 and 5")
+        if self.translation_retry_base_seconds < 0:
+            raise ValueError("TRANSLATION_RETRY_BASE_SECONDS must not be negative")
+        if self.translation_retry_max_seconds < self.translation_retry_base_seconds:
+            raise ValueError(
+                "TRANSLATION_RETRY_MAX_SECONDS must not be less than "
+                "TRANSLATION_RETRY_BASE_SECONDS"
+            )
+        for value, name in (
+            (
+                self.translation_user_requests_per_minute,
+                "TRANSLATION_USER_REQUESTS_PER_MINUTE",
+            ),
+            (
+                self.translation_user_provider_attempts_per_day,
+                "TRANSLATION_USER_PROVIDER_ATTEMPTS_PER_DAY",
+            ),
+            (
+                self.translation_global_provider_attempts_per_minute,
+                "TRANSLATION_GLOBAL_PROVIDER_ATTEMPTS_PER_MINUTE",
+            ),
+            (
+                self.translation_global_provider_attempts_per_day,
+                "TRANSLATION_GLOBAL_PROVIDER_ATTEMPTS_PER_DAY",
+            ),
+        ):
+            if value < 1:
+                raise ValueError(f"{name} must be positive")
+        if not 0 < self.translation_event_timeout_seconds <= 30:
+            raise ValueError(
+                "TRANSLATION_EVENT_TIMEOUT_SECONDS must be greater than 0 and at most 30"
+            )
+
         if not self.gemini_model.strip():
             raise ValueError("GEMINI_MODEL must not be empty")
         if not 0 < self.gemini_timeout_seconds <= 120:
@@ -137,6 +205,32 @@ class Settings(BaseSettings):
             raise ValueError("DECISION_MODEL must not be empty")
 
         return self
+
+    @property
+    def cache_hmac_key_bytes(self) -> bytes:
+        return self._decode_cache_key(self.cache_hmac_key, "CACHE_HMAC_KEY")
+
+    @property
+    def cache_encryption_key_bytes(self) -> bytes:
+        return self._decode_cache_key(
+            self.cache_encryption_key,
+            "CACHE_ENCRYPTION_KEY",
+        )
+
+    @staticmethod
+    def _decode_cache_key(secret: SecretStr, name: str) -> bytes:
+        value = secret.get_secret_value().strip()
+        try:
+            decoded = base64.b64decode(
+                value.encode("ascii"),
+                altchars=b"-_",
+                validate=True,
+            )
+        except (ValueError, UnicodeEncodeError, binascii.Error) as exc:
+            raise ValueError(f"{name} must be URL-safe base64") from exc
+        if len(decoded) != 32:
+            raise ValueError(f"{name} must decode to exactly 32 bytes")
+        return decoded
 
     @staticmethod
     def _secret_is_missing(secret: SecretStr | None) -> bool:

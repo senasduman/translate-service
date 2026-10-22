@@ -2,15 +2,18 @@
 
 from __future__ import annotations
 
-from dataclasses import dataclass
+from dataclasses import dataclass, field
+from datetime import UTC, datetime
 from enum import StrEnum
 from typing import Protocol, Self
-from uuid import UUID
+from uuid import UUID, uuid4
 
 MAX_SOURCE_CHARACTERS = 5_000
 MAX_TRANSLATED_CHARACTERS = 20_000
 AUTO_LANGUAGE = "auto"
 LANGUAGE_LIST_VERSION = "languages-v1"
+CACHE_KEY_VERSION = "translation-cache-v1"
+TRANSLATION_PROMPT_VERSION = "translation-json-v1"
 
 
 @dataclass(frozen=True, slots=True)
@@ -63,7 +66,21 @@ class TranslationErrorKind(StrEnum):
     """Transport-neutral category used to select a public HTTP status."""
 
     VALIDATION = "validation"
+    RATE_LIMITED = "rate_limited"
     UNAVAILABLE = "unavailable"
+
+
+@dataclass(frozen=True, slots=True)
+class RateLimitInfo:
+    """Public rate-limit snapshot for response headers and errors."""
+
+    limit: int
+    remaining: int
+    reset_after_seconds: int
+
+    def __post_init__(self) -> None:
+        if self.limit < 1 or self.remaining < 0 or self.reset_after_seconds < 0:
+            raise ValueError("invalid rate-limit snapshot")
 
 
 class TranslationError(Exception):
@@ -105,9 +122,54 @@ class TranslationUnavailable(TranslationError):
     detail = "The translation provider is not configured."
 
 
+class TranslationInfrastructureUnavailable(TranslationError):
+    code = "TRANSLATION_INFRASTRUCTURE_UNAVAILABLE"
+    detail = "The translation service is temporarily unavailable."
+
+
+class TranslationUsageUnavailable(TranslationError):
+    code = "TRANSLATION_USAGE_UNAVAILABLE"
+    detail = "Translation usage is temporarily unavailable."
+
+
+class TranslationRateLimited(TranslationError):
+    kind = TranslationErrorKind.RATE_LIMITED
+    code = "TRANSLATION_RATE_LIMITED"
+    detail = "Translation rate limit exceeded. Retry later."
+
+    def __init__(
+        self,
+        *,
+        retry_after_seconds: int,
+        limit: int | None = None,
+        remaining: int = 0,
+        reset_after_seconds: int | None = None,
+    ) -> None:
+        super().__init__()
+        self.retry_after_seconds = max(1, retry_after_seconds)
+        self.rate_limit = (
+            RateLimitInfo(
+                limit=limit,
+                remaining=remaining,
+                reset_after_seconds=(
+                    self.retry_after_seconds
+                    if reset_after_seconds is None
+                    else max(0, reset_after_seconds)
+                ),
+            )
+            if limit is not None
+            else None
+        )
+
+
 class TranslationProviderUnavailable(TranslationError):
     code = "TRANSLATION_PROVIDER_UNAVAILABLE"
     detail = "The translation provider is temporarily unavailable."
+
+
+class TranslationProviderQuotaExhausted(TranslationError):
+    code = "TRANSLATION_PROVIDER_QUOTA_EXHAUSTED"
+    detail = "The translation provider quota is temporarily exhausted."
 
 
 class TranslationResponseInvalid(TranslationError):
@@ -215,6 +277,29 @@ class TranslationResult:
     input_characters: int
     input_tokens: int | None
     output_tokens: int | None
+    rate_limit: RateLimitInfo | None = None
+
+
+@dataclass(frozen=True, slots=True)
+class CachedTranslation:
+    """Plaintext cache payload after authenticated decryption."""
+
+    translation: str
+    source_language: str
+    provider: str
+    model: str
+
+    def __post_init__(self) -> None:
+        if not all(
+            isinstance(value, str) and value.strip()
+            for value in (
+                self.translation,
+                self.source_language,
+                self.provider,
+                self.model,
+            )
+        ):
+            raise ValueError("invalid cached translation")
 
 
 class TranslationOutcome(StrEnum):
@@ -240,12 +325,93 @@ class TranslationEvent:
     error_code: str | None
     input_tokens: int | None
     output_tokens: int | None
+    provider_attempts: int = 0
+    event_id: UUID = field(default_factory=uuid4)
+    occurred_at: datetime = field(default_factory=lambda: datetime.now(UTC))
 
 
 class TranslationEventRecorder(Protocol):
     """Port for best-effort metadata event delivery."""
 
-    def record(self, event: TranslationEvent) -> None: ...
+    async def record(self, event: TranslationEvent) -> None: ...
+
+
+class TranslationCache(Protocol):
+    """Encrypted translation storage. Cached values are already decrypted."""
+
+    async def get(self, key: str) -> CachedTranslation | None: ...
+
+    async def put(
+        self,
+        key: str,
+        value: CachedTranslation,
+        *,
+        ttl_seconds: int,
+    ) -> None: ...
+
+    async def delete(self, key: str) -> None: ...
+
+
+class TranslationCacheKeyFactory(Protocol):
+    """Port that derives an opaque key without exposing source text."""
+
+    def create(
+        self,
+        *,
+        text: SourceText,
+        source_language: str,
+        target_language: LanguageCode,
+        provider: str,
+        model: str,
+        prompt_version: str,
+    ) -> str: ...
+
+
+class TranslationLockToken(Protocol):
+    """A held distributed lock that releases only with its owner token."""
+
+    async def release(self) -> None: ...
+
+
+class TranslationLock(Protocol):
+    """Port for a short-lived distributed lock."""
+
+    async def acquire(self, key: str) -> TranslationLockToken | None: ...
+
+
+class TranslationRateLimiter(Protocol):
+    """Port for request and provider-attempt budgets."""
+
+    async def consume_user_request(self, *, user_id: UUID) -> RateLimitInfo: ...
+
+    async def consume_provider_attempt(self, *, user_id: UUID) -> None: ...
+
+
+@dataclass(frozen=True, slots=True)
+class TranslationUsageCounts:
+    """Metadata-only aggregate for one user and time window."""
+
+    requests: int
+    cache_hits: int
+    provider_attempts: int
+    input_characters: int
+    output_characters: int
+    input_tokens: int
+    output_tokens: int
+
+
+class TranslationUsageRepository(Protocol):
+    """Port for metadata-only persistence and aggregate queries."""
+
+    async def record(self, event: TranslationEvent) -> None: ...
+
+    async def summarize(
+        self,
+        *,
+        user_id: UUID,
+        start: datetime,
+        end: datetime,
+    ) -> TranslationUsageCounts: ...
 
 
 class TranslationProvider(Protocol):

@@ -14,7 +14,7 @@ permissions:
 
 jobs:
   python:
-    name: Lint, types, and unit tests
+    name: Lint, types, tests, and benchmark
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7
@@ -27,6 +27,7 @@ jobs:
       - run: uv run ruff check src tests migrations scripts
       - run: uv run mypy src tests
       - run: uv run pytest
+      - run: uv run python scripts/benchmark_warm_cache.py --iterations 5
 
   migrations:
     name: PostgreSQL migrations and integration

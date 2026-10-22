@@ -110,7 +110,7 @@ All business endpoints are placed under `/api/v1`.
 | `GET` | `/api/v1/auth/me` | Return the current user |
 | `POST` | `/api/v1/translations` | Translate one text |
 | `GET` | `/api/v1/languages` | Return the versioned supported-language list |
-| `GET` | `/api/v1/usage` | Return metadata-only usage counters (Milestone 3) |
+| `GET` | `/api/v1/usage` | Return today's metadata-only usage counters |
 | `GET` | `/health/live` | Confirm that the process is alive |
 | `GET` | `/health/ready` | Confirm PostgreSQL and Redis readiness |
 
@@ -146,7 +146,7 @@ refresh token in the body; see
 The implemented authentication slice covers Turnstile verification, Argon2id
 hashing, access JWT validation, refresh rotation, family revocation, logout
 denylisting, and the cookie/body transport. Registration and login rate limits
-remain Milestone 3 work. Access JWTs issued before a reuse-triggered family
+remain future authentication hardening. Access JWTs issued before a reuse-triggered family
 revocation are not individually linked to session rows in version one, so they
 remain valid for at most their fifteen-minute lifetime.
 
@@ -201,9 +201,12 @@ The adapter uses:
   revalidation of every returned field.
 
 The prompt and schema version is code-owned as `translation-json-v1`. Model name,
-timeout, and output-token limit are configuration. Retries, caching, provider
-budget accounting, and usage persistence remain Milestone 3 work. See
-[ADR-0007](adr/0007-fixed-json-envelope-and-strict-gemini-schema.md).
+timeout, output-token limit, retry limits, cache TTL, lock timings, and budgets
+are configuration. The application retries generic provider unavailability with
+jittered exponential backoff but does not retry provider quota exhaustion or
+invalid provider output. See
+[ADR-0007](adr/0007-fixed-json-envelope-and-strict-gemini-schema.md) and
+[ADR-0008](adr/0008-encrypted-cache-budgets-and-coalesced-retries.md).
 
 ### Translation response
 
@@ -220,25 +223,38 @@ budget accounting, and usage persistence remain Milestone 3 work. See
 }
 ```
 
-Successful translation responses use `Cache-Control: no-store`. Errors use
-`application/problem+json` with `type`, `title`, `status`, `detail`, `instance`,
-a stable application `code`, and `request_id`. Validation details never echo
-passwords, tokens, API keys, or the translation body.
+Successful translation responses use `Cache-Control: no-store` and include
+`X-RateLimit-Limit`, `X-RateLimit-Remaining`, and `X-RateLimit-Reset` headers.
+These values describe the per-user request bucket, including on cache hits.
+Errors use `application/problem+json` with `type`, `title`, `status`, `detail`,
+`instance`, a stable application `code`, and `request_id`. Validation details
+never echo passwords, tokens, API keys, or the translation body.
 
 Stable translation error codes include `TRANSLATION_TEXT_INVALID`,
 `TRANSLATION_LANGUAGE_UNSUPPORTED`, `TRANSLATION_SAME_LANGUAGE`,
-`TRANSLATION_UNAVAILABLE`, `TRANSLATION_PROVIDER_UNAVAILABLE`, and
-`TRANSLATION_RESPONSE_INVALID`. The first three return `422`; the rest return
+`TRANSLATION_RATE_LIMITED`, `TRANSLATION_UNAVAILABLE`,
+`TRANSLATION_INFRASTRUCTURE_UNAVAILABLE`,
+`TRANSLATION_PROVIDER_UNAVAILABLE`,
+`TRANSLATION_PROVIDER_QUOTA_EXHAUSTED`, `TRANSLATION_RESPONSE_INVALID`, and
+`TRANSLATION_USAGE_UNAVAILABLE`. The first three return `422`;
+`TRANSLATION_RATE_LIMITED` returns `429` with `Retry-After`; the rest return
 `503`.
 
 ### Translation metadata events
 
-The M2 application emits one best-effort metadata event per provider attempt.
-The event contains the user ID, requested and detected languages, target
-language, character counts, provider, model, cache flag, latency, outcome, error
-code, and token counts. It contains no source text, translated text, prompt, or
-provider message. Metadata events are written to structured logs in M2;
-PostgreSQL persistence and the `/api/v1/usage` endpoint arrive in Milestone 3.
+The application emits one best-effort metadata event per translation request,
+not one per retry. The event contains the user ID, requested and detected
+languages, target language, character counts, provider, model, cache flag,
+latency, outcome, error code, token counts, and the number of provider attempts.
+It contains no source text, translated text, prompt, or provider message.
+
+Events are written to structured logs and, independently, to the
+`translation_usage` PostgreSQL table. Each sink is isolated: a failing database
+sink does not suppress the log event and does not change the translation
+response. DB writes use a bounded timeout. Delivery is awaited before the
+response, so a slow database can add up to that timeout to request latency, but
+it cannot change the result. `GET /api/v1/usage` aggregates events for the
+authenticated user over the current UTC day and returns only counts.
 
 ## 5. Translation sequence
 
@@ -271,13 +287,15 @@ sequenceDiagram
     API-->>Client: Translation response
 ```
 
-The M2 implementation follows this path: authenticate, validate the request,
-call Gemini with the fixed envelope, revalidate the result, emit one
-metadata-only event to structured logs, and return the response. The cache,
-rate-limit, lock, provider-budget, and PostgreSQL metadata steps in the diagram
-are Milestone 3 work.
+The implemented path follows the diagram. After authentication, the request
+consumes the user-facing token bucket, reads the encrypted cache, and returns a
+cache hit without provider budget. On a miss, Redis holds a short-lived owner
+lock; waiters poll the cache instead of starting a second provider call. The
+lock holder rechecks the cache, consumes global and per-user provider-attempt
+budgets before each real Gemini attempt, validates the output, encrypts and
+stores the result, and then emits metadata to logs and PostgreSQL.
 
-The target processing order is intentional:
+The processing order is intentional:
 
 1. authenticate before performing expensive work;
 2. apply user rate limits even to cache hits;
@@ -287,10 +305,13 @@ The target processing order is intentional:
 6. validate model output before caching or returning it;
 7. treat analytics persistence as best effort after a valid result exists.
 
-In M2, Gemini calls use a bounded 60-second timeout and no retries. An unavailable
-provider or invalid provider response becomes an RFC 9457 HTTP 503 response.
-Version one has no silent fallback provider. Milestone 3 adds jittered retries,
-quota-error mapping, cache accounting, and usage persistence.
+Gemini calls use a bounded 60-second timeout by default and up to three
+jittered attempts for generic provider unavailability. Provider quota errors and
+invalid output are not retried. An unavailable provider, exhausted provider
+quota, invalid provider response, or Redis limiter/lock failure becomes an RFC
+9457 HTTP 503 response. Version one has no silent fallback provider. Cache read
+and write failures are best effort, and metadata persistence has a bounded
+timeout and never changes the response.
 
 ## 6. Authentication sequences
 
@@ -318,7 +339,9 @@ sequenceDiagram
 ```
 
 Registration fails closed if Turnstile is unavailable. Existing users can still
-log in because Turnstile is not in the normal login path.
+log in because Turnstile is not in the normal login path. The IP limit shown in
+the registration diagram is planned future hardening, not implemented in the
+current slice.
 
 ### Refresh rotation and reuse detection
 
@@ -366,41 +389,85 @@ expire within fifteen minutes.
 - indexes on `user_id` and `family_id`; rotation locks the presented row with
   `SELECT ... FOR UPDATE`.
 
-### `translation_events`
+### `translation_usage`
 
-- UUID and user foreign key;
+- UUID event ID and user foreign key with cascade delete;
 - provider, model, requested source, detected source, and target language;
-- input character count, cache status, duration, outcome, and stable error code;
+- input and output character counts, cache status, duration, outcome, and stable
+  error code;
+- optional input and output token counts and the real provider-attempt count;
 - creation timestamp;
+- indexes on `(user_id, created_at)` and `created_at`;
 - no source text, translation, prompt, or reversible input fingerprint.
 
 ## 8. Cache and rate-limit design
 
-The cache key is an HMAC-SHA256 over a canonical encoding of:
+The cache key is an HMAC-SHA256 over a canonical JSON encoding of:
 
 - exact source text;
 - requested source and target language;
 - provider and model;
-- prompt/schema version.
+- prompt/schema version and cache-key version.
 
-The cache value is encrypted with AES-GCM and has a 24-hour TTL. HMAC and
-encryption keys are separate secrets. This prevents Redis operators or an
-accidental Redis export from revealing common source strings or translations.
+The key is prefixed with `translation:cache:v1:`. The cache value is an AES-GCM
+envelope containing only `translation`, `source_language`, `provider`, and
+`model`; the cache key is authenticated as additional data. It has a 24-hour
+TTL by default. HMAC and encryption keys are separate 32-byte secrets. This
+prevents Redis operators or an accidental Redis export from reading common
+source strings or translations, and detects tampering as a cache miss.
 
-Initial, configurable limits are:
+Translation limits are Redis token buckets. Tokens are stored in Redis and
+refilled using Redis server time. The defaults are configurable:
 
-- registration: 5 attempts per IP per hour;
-- login: 10 attempts per IP and username per 10 minutes;
-- translation: 5 requests per user per minute;
-- cache-miss provider budget: 5 per user per day;
-- global Gemini budget: initially 20 per day and 8 per minute, then aligned with
-  the actual AI Studio project quota.
+- translation requests: 30 per user per minute (all requests, including hits);
+- provider attempts: 100 per user per day-sized bucket;
+- provider attempts: 30 per minute globally;
+- provider attempts: 500 per day-sized bucket globally;
+- cache TTL: 86,400 seconds;
+- miss lock TTL: 240 seconds; bounded waiter time: 30 seconds;
+- retries: 3 attempts with jittered exponential backoff (0.25-second base,
+  2.0-second cap).
 
-Cache hits do not consume Gemini budget, but do consume the user-facing API
-limit. Responses include standard rate-limit information and `Retry-After` when
-appropriate.
+“Day-sized” means the bucket has a day-sized capacity and refills at
+`capacity / 86,400` tokens per second; it is not a calendar-day reset. The
+per-user daily bucket prevents one account from monopolizing quota, while the
+global buckets protect the Gemini project. Cache hits consume only the request
+bucket. Each real provider attempt consumes the provider buckets, including
+retries.
 
-## 9. Runtime and deployment topology
+Successful translation responses include `X-RateLimit-Limit`,
+`X-RateLimit-Remaining`, and `X-RateLimit-Reset` for the request bucket. Reset is
+the number of seconds until that bucket is full. A denied bucket returns
+`429 TRANSLATION_RATE_LIMITED` with `Retry-After`; when the denying bucket is
+known, the same `X-RateLimit-*` fields are included, and Reset is the retry
+delay. Redis limiter or lock failures fail closed with `503`; cache read and
+write failures are best effort while those controls remain healthy.
+
+Registration and login rate limits are not implemented in this milestone. They
+remain part of future authentication hardening and must be added before a public
+deployment.
+
+## 9. Warm-cache benchmark
+
+Warm-cache behavior has a repeatable command:
+
+```powershell
+uv run python scripts/benchmark_warm_cache.py --iterations 200
+```
+
+The harness uses `fakeredis`, the real HMAC/AES-GCM cache adapter, the real
+Redis lock and token-bucket adapters, and a fake provider that counts calls. It
+warms the cache once and reports mean, p50, p95, p99, minimum, and maximum
+latency for cache hits. It fails if a measured request misses the cache or if the
+provider is called more than once. It does not measure Upstash network latency,
+Gemini latency, or Render cold start, and it never consumes Gemini quota.
+
+A local 200-iteration run on 2026-10-22 reported p50 0.783 ms, p95 1.269 ms,
+p99 1.654 ms, and one provider call. These numbers vary between runs and are an
+in-process reference for this development machine, not a hosted performance
+claim.
+
+## 10. Runtime and deployment topology
 
 The production container uses a multi-stage build:
 

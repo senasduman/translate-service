@@ -18,6 +18,7 @@ from translaguard.application.authentication import (
     RotateRefreshToken,
 )
 from translaguard.application.translate import TranslateText
+from translaguard.application.translation_usage import GetTranslationUsage
 from translaguard.infrastructure.authentication.argon2_password_hasher import (
     Argon2PasswordHasher,
 )
@@ -39,13 +40,25 @@ from translaguard.infrastructure.logging_config import configure_structured_logg
 from translaguard.infrastructure.persistence.auth_repository import (
     SqlAlchemyAuthRepository,
 )
+from translaguard.infrastructure.persistence.translation_usage_repository import (
+    SqlAlchemyTranslationUsageRepository,
+)
 from translaguard.infrastructure.readiness_probe import InfrastructureReadinessProbe
 from translaguard.infrastructure.settings import Settings
+from translaguard.infrastructure.translation_cache import (
+    HMACTranslationCacheKeyFactory,
+    RedisEncryptedTranslationCache,
+)
 from translaguard.infrastructure.translation_event_recorder import (
+    CompositeTranslationEventRecorder,
     StructlogTranslationEventRecorder,
 )
+from translaguard.infrastructure.translation_lock import RedisTranslationLock
 from translaguard.infrastructure.translation_provider_factory import (
     build_translation_provider,
+)
+from translaguard.infrastructure.translation_rate_limiter import (
+    RedisTranslationRateLimiter,
 )
 from translaguard.presentation.http.app import create_http_app
 from translaguard.presentation.http.auth.routes import AuthCookies
@@ -71,10 +84,9 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     http_client = httpx.AsyncClient(timeout=httpx.Timeout(5.0))
     readiness_probe = InfrastructureReadinessProbe(engine=engine, redis=redis)
 
+    session_factory = async_sessionmaker(engine, expire_on_commit=False)
     clock = SystemClock()
-    repository = SqlAlchemyAuthRepository(
-        async_sessionmaker(engine, expire_on_commit=False)
-    )
+    repository = SqlAlchemyAuthRepository(session_factory)
     password_hasher = Argon2PasswordHasher()
     access_tokens = Ed25519AccessTokenService(
         private_key_pem=resolved_settings.jwt_private_key.get_secret_value(),
@@ -146,9 +158,55 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         max_age=resolved_settings.refresh_token_ttl_seconds,
     )
     translation_provider = build_translation_provider(resolved_settings)
+    usage_repository = SqlAlchemyTranslationUsageRepository(
+        session_factory,
+        timeout_seconds=resolved_settings.translation_event_timeout_seconds,
+    )
+    translation_cache = RedisEncryptedTranslationCache(
+        redis,
+        resolved_settings.cache_encryption_key_bytes,
+    )
+    translation_cache_keys = HMACTranslationCacheKeyFactory(
+        resolved_settings.cache_hmac_key_bytes
+    )
+    translation_lock = RedisTranslationLock(
+        redis,
+        ttl_seconds=resolved_settings.translation_lock_ttl_seconds,
+    )
+    translation_limiter = RedisTranslationRateLimiter(
+        redis,
+        user_requests_per_minute=(
+            resolved_settings.translation_user_requests_per_minute
+        ),
+        user_provider_attempts_per_day=(
+            resolved_settings.translation_user_provider_attempts_per_day
+        ),
+        global_provider_attempts_per_minute=(
+            resolved_settings.translation_global_provider_attempts_per_minute
+        ),
+        global_provider_attempts_per_day=(
+            resolved_settings.translation_global_provider_attempts_per_day
+        ),
+    )
     translation = TranslateText(
         provider=translation_provider,
-        events=StructlogTranslationEventRecorder(),
+        events=CompositeTranslationEventRecorder(
+            StructlogTranslationEventRecorder(),
+            usage_repository,
+        ),
+        cache=translation_cache,
+        cache_keys=translation_cache_keys,
+        lock=translation_lock,
+        limiter=translation_limiter,
+        cache_ttl_seconds=resolved_settings.translation_cache_ttl_seconds,
+        lock_wait_seconds=resolved_settings.translation_lock_wait_seconds,
+        max_attempts=resolved_settings.translation_retry_max_attempts,
+        retry_base_seconds=resolved_settings.translation_retry_base_seconds,
+        retry_max_seconds=resolved_settings.translation_retry_max_seconds,
+    )
+    translation_usage = GetTranslationUsage(
+        repository=usage_repository,
+        clock=clock,
     )
 
     @asynccontextmanager
@@ -169,4 +227,5 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         authentication=authentication,
         auth_cookies=auth_cookies,
         translation=translation,
+        usage=translation_usage,
     )

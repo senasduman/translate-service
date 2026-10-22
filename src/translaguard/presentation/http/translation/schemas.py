@@ -2,10 +2,12 @@
 
 from __future__ import annotations
 
+from datetime import date
 from uuid import UUID
 
 from pydantic import BaseModel, ConfigDict, Field
 
+from translaguard.application.translation_usage import TranslationUsageSummary
 from translaguard.domain.translation import (
     MAX_SOURCE_CHARACTERS,
     SupportedLanguage,
@@ -56,6 +58,32 @@ class LanguageItem(BaseModel):
     @classmethod
     def from_language(cls, language: SupportedLanguage) -> LanguageItem:
         return cls(code=language.code, name=language.name)
+
+
+class UsageResponse(BaseModel):
+    model_config = ConfigDict(frozen=True)
+
+    date: date
+    requests: int
+    cache_hits: int
+    provider_attempts: int
+    input_characters: int
+    output_characters: int
+    input_tokens: int
+    output_tokens: int
+
+    @classmethod
+    def from_summary(cls, summary: TranslationUsageSummary) -> UsageResponse:
+        return cls(
+            date=summary.date,
+            requests=summary.requests,
+            cache_hits=summary.cache_hits,
+            provider_attempts=summary.provider_attempts,
+            input_characters=summary.input_characters,
+            output_characters=summary.output_characters,
+            input_tokens=summary.input_tokens,
+            output_tokens=summary.output_tokens,
+        )
 
 
 class LanguagesResponse(BaseModel):

@@ -18,11 +18,11 @@ and use it as a practical learning resource.
 
 > [!WARNING]
 > **TranslaGuard is in early development and is not a production release.**
-> The HTTP process, health contracts, first-party authentication API, and
-> authenticated single-text translation boundary are runnable. Encrypted
-> caching, rate limiting, retries, the web UI, and the CLI are not complete.
-> Translation calls consume Gemini quota and send text to Google. Do not deploy
-> this as a security-critical service.
+> The HTTP process, health contracts, first-party authentication API,
+> authenticated single-text translation boundary, and translation
+> cache/limits/resilience slice are runnable. The web UI, CLI, and broader
+> hardening are not complete. Translation calls consume Gemini quota and send
+> text to Google. Do not deploy this as a security-critical service.
 
 ## Table of contents
 
@@ -79,10 +79,10 @@ The project has two complementary learning goals:
 | Security and threat model | Documented |
 | Learning roadmap | Documented |
 | Architecture decisions | Initial ADRs accepted |
-| Backend implementation | HTTP foundation, PostgreSQL/Redis Compose, readiness checks, Alembic migrations, first-party authentication API, authenticated Gemini translation boundary, and experimental Ollaya decision slice implemented |
+| Backend implementation | HTTP foundation, PostgreSQL/Redis Compose, readiness checks, Alembic migrations, first-party authentication API, authenticated Gemini translation boundary, encrypted Redis cache, token-bucket limits, metadata usage persistence, and experimental Ollaya decision slice implemented |
 | Web application | Vite/React scaffold created; product UI not started |
 | CLI | Not started |
-| Automated verification | Unit, HTTP contract, PostgreSQL integration, fake-provider, and opt-in live Gemini tests; Ruff, mypy, migration drift checks, and a passing GitHub Actions CI pipeline are active |
+| Automated verification | Unit, HTTP contract, PostgreSQL integration, fake-provider, cache/limit/lock, and opt-in live Gemini tests; Ruff, mypy, migration drift checks, a repeatable warm-cache benchmark, and a passing GitHub Actions CI pipeline are active |
 | Public release | Not ready |
 
 The repository will remain under active development and testing until the
@@ -221,21 +221,27 @@ The current endpoint contract is maintained in
 
 ### Translation
 
-Implemented in Milestone 2:
+Implemented in Milestones 2 and 3:
 
 - authenticated single-text translation through Gemini 3.8 Flash;
 - automatic source-language detection and a `languages-v1` allowlist;
 - a fixed server-created JSON envelope and immutable system instruction;
 - strict request validation plus schema- and application-side output validation;
 - a provider port without a hidden fallback provider;
-- metadata-only structured events and an opt-in live Gemini test.
+- HMAC-SHA256 cache keys, AES-GCM cache values, and a 24-hour TTL;
+- per-request user limits plus per-user and global provider-attempt budgets;
+- rate-limit response headers, `Retry-After`, and stable `429` errors;
+- a distributed cache-miss lock with cache recheck;
+- bounded jittered retries and provider quota-error mapping;
+- metadata-only PostgreSQL usage persistence and `GET /api/v1/usage`;
+- a repeatable warm-cache benchmark and an opt-in live Gemini test.
 
 Still planned:
 
-- encrypted Redis caching and cache-key versioning;
-- per-user and global provider budgets;
-- bounded retries and quota-aware `429` responses;
-- metadata persistence and the usage endpoint.
+- registration and login rate limits;
+- a broader multilingual prompt-injection corpus;
+- request-body limits at the proxy layer and production hardening;
+- the React web application and Typer CLI.
 
 ### Authentication
 
@@ -252,10 +258,11 @@ that consume it are still planned.
 
 - Redis-backed cache with a 24-hour TTL.
 - HMAC cache keys and AES-GCM encrypted cache values.
-- Per-user, per-IP, and global provider rate limits.
-- Duplicate cache-miss coalescing with a distributed lock.
-- Bounded provider timeouts (implemented in M2) plus jittered retries.
-- Separate warm-request, provider, and cold-start measurements.
+- Per-user request limits plus per-user and global provider-attempt budgets.
+- Duplicate cache-miss coalescing with a distributed lock and cache recheck.
+- Bounded provider timeouts plus jittered retries that do not retry quota errors.
+- A repeatable in-process warm-cache benchmark; real network and cold-start
+  measurements remain separate work.
 
 ### Developer experience
 
@@ -325,7 +332,7 @@ contracts, rate-limit defaults, deployment topology, and sequence diagrams.
 > TranslaGuard aims to reduce the risk with layered controls and adversarial
 > evaluation. It does not claim to eliminate the risk.
 
-The implemented M2 boundary includes:
+The implemented translation boundary includes:
 
 1. a server-owned and immutable system instruction;
 2. a fixed, server-created input envelope;
@@ -355,19 +362,21 @@ public version.
 ## Privacy and data handling
 
 TranslaGuard does not persist source text or translated text in PostgreSQL or
-application logs. In M2, translation attempts emit metadata-only structured
-events containing language codes, character count, cache status, duration,
-provider, outcome, and token counts. No translation row is written to
-PostgreSQL yet.
+application logs. Each translation request emits a metadata-only event with
+language codes, character counts, cache status, duration, provider, outcome,
+token counts, and provider-attempt count. The event is written to structured
+logs and, on a best-effort basis, to the `translation_usage` table. The table has
+no text columns. `GET /api/v1/usage` returns aggregate counters for the current
+UTC day.
 
-Milestone 3 will add an encrypted Redis cache, which will temporarily contain
-translation results. To reduce the impact of Redis access or an accidental
-export:
+The encrypted Redis cache temporarily contains translation results. To reduce
+the impact of Redis access or an accidental export:
 
-- cache keys will be HMAC-SHA256 values rather than ordinary text hashes;
-- cache values will be encrypted with AES-GCM;
-- HMAC and encryption keys will be separate secrets;
-- cache entries will expire after 24 hours.
+- cache keys are HMAC-SHA256 values rather than ordinary text hashes;
+- cache values are encrypted with AES-GCM and authenticated against the cache
+  key;
+- HMAC and encryption keys are separate server-side secrets;
+- cache entries expire after 24 hours by default.
 
 This protection only applies to TranslaGuard's cache. Translation content still
 has to be sent to Gemini. Google states that Free Tier content may be used to
@@ -492,9 +501,10 @@ will be published until a reproducible benchmark produces it.
 ## Getting started
 
 The runnable backend slice exposes process liveness, dependency readiness, the
-authentication API, authenticated single-text translation, the language list,
-and OpenAPI documentation. PostgreSQL and Redis run locally through Docker
-Compose. Translation providers are not called by either health endpoint.
+authentication API, authenticated single-text translation, metadata-only usage,
+the language list, and OpenAPI documentation. PostgreSQL and Redis run locally
+through Docker Compose. Translation providers are not called by either health
+endpoint.
 
 ### Run the HTTP foundation
 
@@ -511,11 +521,14 @@ uv run python scripts/generate_dev_keys.py --write .env
 docker compose up -d postgres redis
 ```
 
-The key generator replaces only the `JWT_PRIVATE_KEY` and `JWT_PUBLIC_KEY`
-lines, so other local secrets are preserved. The example configuration disables
-Turnstile and secure cookies for local HTTP; production settings reject both.
-When Turnstile is disabled locally, registration still requires a non-empty
-`turnstile_token`, but the value is not sent to Cloudflare.
+The key generator replaces the two JWT lines and the two cache-key lines, so
+other local secrets are preserved. To add cache keys to an existing `.env`
+without rotating the JWT keys, run
+`uv run python scripts/generate_dev_keys.py --write .env --cache-only`. The
+example configuration disables Turnstile and secure cookies for local HTTP;
+production settings reject both. When Turnstile is disabled locally,
+registration still requires a non-empty `turnstile_token`, but the value is not
+sent to Cloudflare.
 
 If `.env` already exists from an earlier experiment, compare its variable names
 with `.env.example` and migrate them manually. The current decision adapter uses
@@ -530,7 +543,11 @@ provider timeout and an 8,192-token output cap. Model, timeout, and cap are
 configuration. The API key belongs only in the server-side `.env` or a secret
 manager; never expose it to the browser or commit it. Gemini Free Tier content
 may be used by Google to improve its products, so do not submit secrets,
-regulated data, or personally identifiable information.
+regulated data, or personally identifiable information. Startup also requires
+the separate `CACHE_HMAC_KEY` and `CACHE_ENCRYPTION_KEY` values; each must be
+URL-safe base64 for exactly 32 bytes. Cache, limit, lock, retry, and event
+timeouts are configurable through the `TRANSLATION_*` variables in
+`.env.example`.
 
 Wait until both containers show `healthy`:
 
@@ -545,9 +562,10 @@ uv run alembic upgrade head
 ```
 
 Revision `0001` is an empty baseline. Revision `0002` creates the `users` and
-`refresh_sessions` tables used by the authentication API. Apply both with
-`upgrade head`; do not run the service against a database that is missing
-revision `0002`.
+`refresh_sessions` tables used by the authentication API. Revision `0003`
+creates the metadata-only `translation_usage` table used by the cache/usage
+slice. Apply all revisions with `upgrade head`; do not run the service against a
+database that is missing revision `0003`.
 
 Start FastAPI through its application factory:
 
@@ -562,6 +580,7 @@ The initial public surfaces are:
 - authentication API: <http://127.0.0.1:8000/api/v1/auth/register>, `/login`,
   `/refresh`, `/logout`, and `/me`
 - translation API: <http://127.0.0.1:8000/api/v1/translations>
+- metadata-only usage: <http://127.0.0.1:8000/api/v1/usage>
 - versioned language list: <http://127.0.0.1:8000/api/v1/languages>
 - interactive API documentation: <http://127.0.0.1:8000/docs>
 - OpenAPI schema: <http://127.0.0.1:8000/openapi.json>
@@ -571,22 +590,33 @@ Registration and login return an access token plus user metadata, set an
 `/api/v1/auth`, and also return the refresh token in the JSON body for
 non-browser clients. The future browser client must keep the access token in
 memory and ignore the body refresh token. `GET /api/v1/auth/me` requires an
-`Authorization: Bearer <access-token>` header. Registration and login rate
-limits remain Milestone 3 work; Turnstile verification, Argon2id hashing, JWT
-validation, refresh rotation, reuse detection, and logout denylisting are
-active.
+`Authorization: Bearer <access-token>` header. Turnstile verification,
+Argon2id hashing, JWT validation, refresh rotation, reuse detection, and logout
+denylisting are active. Registration and login rate limits remain future
+hardening work; they are not part of the completed translation-resilience slice.
 
 `POST /api/v1/translations` requires the same bearer access token and accepts
 `text` (1–5,000 characters), `source_language` (`auto` or a supported code), and
 `target_language`. It returns the translated text, detected source language,
 provider, model, cache flag, and latency with `Cache-Control: no-store`. The
 response is rejected if Gemini returns extra keys, an unsupported language, a
-blank result, or more than 20,000 characters. M2 calls the provider directly;
-there is no cache, retry, per-user rate limit, or usage persistence yet. Invalid
-requests and provider failures use RFC 9457 problem responses and never echo the
-source text. `GET /api/v1/languages` is public and returns the versioned
-`languages-v1` allowlist. The full contract is in
-[docs/architecture.md](docs/architecture.md).
+blank result, or more than 20,000 characters.
+
+Before the provider is called, the request consumes a per-user request token
+bucket and reads the encrypted cache. A cache hit still consumes the request
+bucket but not provider budget. A miss acquires a Redis lock, rechecks the
+cache, and then consumes global and per-user provider-attempt budgets before
+each real Gemini attempt. Transient provider failures are retried up to three
+attempts with jittered exponential backoff; provider quota errors and invalid
+output are not retried. Redis limiter or lock failures return `503`; cache read
+and write failures are best-effort while those controls remain healthy.
+Successful responses include
+`X-RateLimit-Limit`, `X-RateLimit-Remaining`, and `X-RateLimit-Reset`; a `429`
+problem response also includes `Retry-After`. `GET /api/v1/usage` returns
+metadata-only counters for the current UTC day. Invalid requests and provider
+failures use RFC 9457 problem responses and never echo the source text.
+`GET /api/v1/languages` is public and returns the versioned `languages-v1`
+allowlist. The full contract is in [docs/architecture.md](docs/architecture.md).
 
 Verify the process from another PowerShell window:
 
@@ -641,10 +671,14 @@ development credentials are not suitable for a deployed environment.
 uv run pytest
 uv run ruff check src tests migrations scripts
 uv run mypy src tests
+uv run python scripts/benchmark_warm_cache.py --iterations 200
 ```
 
-The default test run excludes integration tests. The PostgreSQL authentication
-tests create their schema in a disposable database and are run with:
+The benchmark uses `fakeredis` and a fake provider, so it never consumes Gemini
+quota. It measures the in-process warm-cache path, not real Upstash network
+latency or cold-start time. The default test run excludes integration tests.
+The PostgreSQL authentication and usage-repository tests create their schema in
+a disposable database and are run with:
 
 ```powershell
 $env:TEST_DATABASE_URL = "postgresql+asyncpg://user:password@localhost:5432/translaguard_test"
@@ -655,10 +689,10 @@ uv run pytest -m "integration and not ollaya and not gemini"
 
 `.github/workflows/ci.yml` runs on every pull request and every push to `main`:
 
-- Python linting, typing, and unit tests;
-- PostgreSQL migration upgrade, drift check, authentication repository
-  integration tests (including concurrent refresh), downgrade, and re-upgrade
-  against a service container;
+- Python linting, typing, unit tests, and a warm-cache benchmark smoke run;
+- PostgreSQL migration upgrade, drift check, authentication and translation-usage
+  repository integration tests (including concurrent refresh), downgrade, and
+  re-upgrade against a service container;
 - Docker Compose configuration parsing plus a live PostgreSQL/Redis health check;
 - web client linting and production build.
 
@@ -703,8 +737,10 @@ Later milestones will add verified workflows for:
       (authenticated API, fixed JSON envelope, strict output schema, language
       allowlist, size limits, metadata-only events, mocked tests, and an opt-in
       live Gemini test; caching, retries, rate limits, and metadata persistence
-      remain Milestone 3).
-- [ ] Add encrypted caching, rate limiting, and resilience behavior.
+      were added in Milestone 3).
+- [x] Add encrypted caching, rate limiting, retries, metadata persistence, and
+      the usage endpoint (translation slice; registration/login limits remain
+      future hardening).
 - [ ] Build the React web application.
 - [ ] Build the Typer CLI.
 - [ ] Complete hardening, benchmarks, and deployment verification.

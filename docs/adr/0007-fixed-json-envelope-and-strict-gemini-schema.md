@@ -56,8 +56,9 @@ It must also work with the current `google-genai` async client and model family.
   model changes.
 - A schema limits shape, not truth. Mistranslation, omission, or successful
   prompt injection remains possible and must be evaluated separately.
-- M2 has no retries, cache, rate limits, or PostgreSQL metadata persistence;
-  those belong to Milestone 3.
+- At the time of M2, there were no retries, cache, rate limits, or PostgreSQL
+  metadata persistence. [ADR-0008](0008-encrypted-cache-budgets-and-coalesced-retries.md)
+  adds those controls without changing this provider-boundary decision.
 
 ## Alternatives considered
 

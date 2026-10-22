@@ -1,5 +1,5 @@
 from datetime import UTC, datetime, timedelta
-from uuid import uuid4
+from uuid import UUID, uuid4
 
 import httpx
 import pytest
@@ -10,6 +10,7 @@ from translaguard.application.authentication import (
     Authentication,
 )
 from translaguard.application.translate import TranslateText
+from translaguard.application.translation_usage import GetTranslationUsage
 from translaguard.domain.authentication import (
     AccessTokenClaims,
     AccessTokenInvalid,
@@ -20,9 +21,13 @@ from translaguard.domain.authentication import (
 from translaguard.domain.translation import (
     LanguageCode,
     ProviderTranslation,
+    RateLimitInfo,
     SourceText,
     TranslationEvent,
+    TranslationProviderQuotaExhausted,
     TranslationProviderUnavailable,
+    TranslationRateLimited,
+    TranslationUsageCounts,
 )
 from translaguard.infrastructure.gemini_translation_provider import (
     DisabledTranslationProvider,
@@ -101,11 +106,67 @@ class FakeRecorder:
     def __init__(self) -> None:
         self.events: list[TranslationEvent] = []
 
-    def record(self, event: TranslationEvent) -> None:
+    async def record(self, event: TranslationEvent) -> None:
         self.events.append(event)
 
 
-def build_app(provider: FakeProvider | DisabledTranslationProvider) -> FastAPI:
+class FakeLimiter:
+    async def consume_user_request(self, *, user_id: UUID) -> RateLimitInfo:
+        return RateLimitInfo(limit=30, remaining=29, reset_after_seconds=60)
+
+    async def consume_provider_attempt(self, *, user_id: UUID) -> None:
+        return None
+
+
+class RejectingLimiter:
+    async def consume_user_request(self, *, user_id: UUID) -> RateLimitInfo:
+        raise TranslationRateLimited(
+            retry_after_seconds=19,
+            limit=30,
+            remaining=0,
+            reset_after_seconds=19,
+        )
+
+    async def consume_provider_attempt(self, *, user_id: UUID) -> None:
+        raise AssertionError("provider budget must not be consumed")
+
+
+class FixedClock:
+    def now(self) -> datetime:
+        return datetime(2026, 10, 22, 15, 30, tzinfo=UTC)
+
+
+class FakeUsageRepository:
+    async def record(self, event: TranslationEvent) -> None:
+        return None
+
+    async def summarize(
+        self,
+        *,
+        user_id: UUID,
+        start: datetime,
+        end: datetime,
+    ) -> TranslationUsageCounts:
+        assert user_id == USER.id
+        assert start.date().isoformat() == "2026-10-22"
+        assert end.date().isoformat() == "2026-10-23"
+        return TranslationUsageCounts(
+            requests=4,
+            cache_hits=2,
+            provider_attempts=3,
+            input_characters=20,
+            output_characters=24,
+            input_tokens=30,
+            output_tokens=12,
+        )
+
+
+def build_app(
+    provider: FakeProvider | DisabledTranslationProvider,
+    *,
+    limiter: FakeLimiter | RejectingLimiter | None = None,
+    usage: GetTranslationUsage | None = None,
+) -> FastAPI:
     authentication = Authentication(
         register=None,  # type: ignore[arg-type]
         login=None,  # type: ignore[arg-type]
@@ -118,7 +179,12 @@ def build_app(provider: FakeProvider | DisabledTranslationProvider) -> FastAPI:
         app_version="test",
         authentication=authentication,
         auth_cookies=COOKIES,
-        translation=TranslateText(provider=provider, events=FakeRecorder()),
+        translation=TranslateText(
+            provider=provider,
+            events=FakeRecorder(),
+            limiter=limiter,  # type: ignore[arg-type]
+        ),
+        usage=usage,
     )
 
 
@@ -187,6 +253,25 @@ async def test_provider_failure_is_a_sanitized_problem() -> None:
     assert "secret source text" not in response.text
 
 
+async def test_provider_quota_failure_has_a_specific_problem_code() -> None:
+    provider = FakeProvider(error=TranslationProviderQuotaExhausted())
+    async with client(build_app(provider)) as http:
+        response = await http.post(
+            "/api/v1/translations",
+            headers={"Authorization": "Bearer valid-access"},
+            json={
+                "text": "secret source text",
+                "source_language": "en",
+                "target_language": "tr",
+            },
+        )
+
+    assert response.status_code == 503
+    assert response.json()["code"] == "TRANSLATION_PROVIDER_QUOTA_EXHAUSTED"
+    assert "secret source text" not in response.text
+    assert len(provider.calls) == 1
+
+
 async def test_disabled_provider_is_a_stable_problem() -> None:
     async with client(build_app(DisabledTranslationProvider())) as http:
         response = await http.post(
@@ -244,3 +329,77 @@ async def test_language_list_is_versioned_and_public() -> None:
     assert len(body["languages"]) == 33
     assert {"code": "en", "name": "English"} in body["languages"]
     assert {"code": "tr", "name": "Turkish"} in body["languages"]
+
+
+async def test_successful_translation_returns_rate_limit_headers() -> None:
+    provider = FakeProvider()
+    async with client(build_app(provider, limiter=FakeLimiter())) as http:
+        response = await http.post(
+            "/api/v1/translations",
+            headers={"Authorization": "Bearer valid-access"},
+            json={"text": "Hello", "source_language": "en", "target_language": "tr"},
+        )
+
+    assert response.status_code == 200
+    assert response.headers["X-RateLimit-Limit"] == "30"
+    assert response.headers["X-RateLimit-Remaining"] == "29"
+    assert response.headers["X-RateLimit-Reset"] == "60"
+
+
+async def test_rate_limit_returns_retry_after_and_headers() -> None:
+    provider = FakeProvider()
+    async with client(build_app(provider, limiter=RejectingLimiter())) as http:
+        response = await http.post(
+            "/api/v1/translations",
+            headers={"Authorization": "Bearer valid-access"},
+            json={
+                "text": "secret source text",
+                "source_language": "en",
+                "target_language": "tr",
+            },
+        )
+
+    assert response.status_code == 429
+    assert response.headers["Retry-After"] == "19"
+    assert response.headers["X-RateLimit-Limit"] == "30"
+    assert response.headers["X-RateLimit-Remaining"] == "0"
+    assert response.headers["X-RateLimit-Reset"] == "19"
+    assert response.json()["code"] == "TRANSLATION_RATE_LIMITED"
+    assert "secret source text" not in response.text
+    assert provider.calls == []
+
+
+async def test_usage_endpoint_returns_metadata_only_summary() -> None:
+    usage = GetTranslationUsage(
+        repository=FakeUsageRepository(),  # type: ignore[arg-type]
+        clock=FixedClock(),
+    )
+    async with client(build_app(FakeProvider(), usage=usage)) as http:
+        response = await http.get(
+            "/api/v1/usage",
+            headers={"Authorization": "Bearer valid-access"},
+        )
+
+    assert response.status_code == 200
+    assert response.headers["cache-control"] == "no-store"
+    assert response.json() == {
+        "date": "2026-10-22",
+        "requests": 4,
+        "cache_hits": 2,
+        "provider_attempts": 3,
+        "input_characters": 20,
+        "output_characters": 24,
+        "input_tokens": 30,
+        "output_tokens": 12,
+    }
+
+
+async def test_usage_endpoint_requires_authentication() -> None:
+    usage = GetTranslationUsage(
+        repository=FakeUsageRepository(),  # type: ignore[arg-type]
+        clock=FixedClock(),
+    )
+    async with client(build_app(FakeProvider(), usage=usage)) as http:
+        response = await http.get("/api/v1/usage")
+
+    assert response.status_code == 401

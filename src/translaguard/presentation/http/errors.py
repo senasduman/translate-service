@@ -10,7 +10,12 @@ from fastapi.responses import JSONResponse
 from pydantic import BaseModel, ConfigDict
 
 from translaguard.domain.authentication import AuthenticationError, AuthErrorKind
-from translaguard.domain.translation import TranslationError, TranslationErrorKind
+from translaguard.domain.translation import (
+    RateLimitInfo,
+    TranslationError,
+    TranslationErrorKind,
+    TranslationRateLimited,
+)
 
 _STATUS_BY_KIND: dict[AuthErrorKind, int] = {
     AuthErrorKind.VALIDATION: 422,
@@ -22,6 +27,7 @@ _STATUS_BY_KIND: dict[AuthErrorKind, int] = {
 
 _TRANSLATION_STATUS_BY_KIND: dict[TranslationErrorKind, int] = {
     TranslationErrorKind.VALIDATION: 422,
+    TranslationErrorKind.RATE_LIMITED: 429,
     TranslationErrorKind.UNAVAILABLE: 503,
 }
 
@@ -73,11 +79,17 @@ def install_error_handlers(app: FastAPI) -> None:
         request: Request,
         exc: TranslationError,
     ) -> JSONResponse:
+        headers: dict[str, str] | None = None
+        if isinstance(exc, TranslationRateLimited):
+            headers = {"Retry-After": str(exc.retry_after_seconds)}
+            if exc.rate_limit is not None:
+                headers.update(_rate_limit_headers(exc.rate_limit))
         return _problem_response(
             request=request,
             status_code=_TRANSLATION_STATUS_BY_KIND[exc.kind],
             code=exc.code,
             detail=exc.detail,
+            headers=headers,
         )
 
     @app.exception_handler(RequestValidationError)
@@ -125,6 +137,14 @@ def _problem_response(
         media_type="application/problem+json",
         headers=headers,
     )
+
+
+def _rate_limit_headers(info: RateLimitInfo) -> dict[str, str]:
+    return {
+        "X-RateLimit-Limit": str(info.limit),
+        "X-RateLimit-Remaining": str(info.remaining),
+        "X-RateLimit-Reset": str(info.reset_after_seconds),
+    }
 
 
 def _location(location: tuple[str | int, ...]) -> str:

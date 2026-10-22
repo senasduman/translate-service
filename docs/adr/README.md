@@ -15,6 +15,7 @@ Status values are `Proposed`, `Accepted`, `Superseded`, or `Rejected`.
 - [ADR-0005: Use Ollaya as the local translation decision backend](0005-use-ollaya-as-local-decision-backend.md)
 - [ADR-0006: Deliver refresh credentials through a cookie and a body token](0006-refresh-token-transport.md)
 - [ADR-0007: Use a fixed JSON envelope and strict schema for Gemini](0007-fixed-json-envelope-and-strict-gemini-schema.md)
+- [ADR-0008: Use an encrypted cache, token-bucket budgets, and coalesced retries](0008-encrypted-cache-budgets-and-coalesced-retries.md)
 
 New ADRs use the next four-digit number and include context, decision,
 consequences, and alternatives considered.

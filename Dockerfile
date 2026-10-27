@@ -23,6 +23,11 @@ RUN case "$VITE_TURNSTILE_MODE" in \
 RUN pnpm build
 
 FROM ghcr.io/astral-sh/uv:python3.12-bookworm-slim AS runtime
+# Apply Debian security updates available at build time. The base tag can lag
+# behind the bookworm security archive; an image scan gates the result.
+RUN apt-get update \
+    && apt-get upgrade -y --no-install-recommends \
+    && rm -rf /var/lib/apt/lists/*
 ENV PYTHONDONTWRITEBYTECODE=1 \
     PYTHONUNBUFFERED=1 \
     UV_COMPILE_BYTECODE=1 \
@@ -30,7 +35,7 @@ ENV PYTHONDONTWRITEBYTECODE=1 \
     PATH="/app/.venv/bin:$PATH"
 WORKDIR /app
 
-COPY pyproject.toml uv.lock README.md ./
+COPY pyproject.toml uv.lock README.md LICENSE ./
 RUN uv sync --frozen --no-dev --no-install-project
 
 COPY src ./src

@@ -269,11 +269,16 @@ defense, but redaction is not a substitute for avoiding sensitive logs.
 - CI runs Bandit, pip-audit, Gitleaks over the full history, and a Trivy
   filesystem scan for HIGH/CRITICAL vulnerabilities, secrets, and
   misconfigurations.
+- CI builds the production Docker image and scans it with Trivy for HIGH/CRITICAL
+  vulnerabilities and secrets.
 - The last local verification on 2026-10-27 recorded 235 passing tests,
   88.34% branch coverage for the core packages, no Bandit findings, no known
-  dependency vulnerabilities, no Gitleaks leaks across the full Git history, and
-  no Trivy HIGH/CRITICAL findings. These are point-in-time results, not a
-  guarantee.
+  dependency vulnerabilities, no Gitleaks leaks across the full Git history, no
+  Trivy filesystem HIGH/CRITICAL findings, and no HIGH/CRITICAL findings in the
+  built container image after Debian security updates. The image was also
+  started against local PostgreSQL and Redis: migrations applied, health checks
+  passed, and register/login/refresh/logout worked, with post-logout refresh and
+  access tokens rejected. These are point-in-time results, not a guarantee.
 - Performance and security claims are added to the CV only after a repeatable
   report is committed. [docs/impact.md](impact.md) separates verified claims from
   unmeasured ones.

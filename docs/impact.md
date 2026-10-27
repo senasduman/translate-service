@@ -24,6 +24,8 @@ Each claim has a reproducible source.
 | Resolved all known Python dependency vulnerabilities at scan time | `uv run pip-audit --progress-spinner off` reports no known vulnerabilities |
 | Scanned full Git history for secrets with no leaks | Gitleaks 8.30.1 full-history scan, `no leaks found` |
 | Scanned the repository for HIGH/CRITICAL vulnerabilities, secrets, and misconfigurations with no findings | Trivy 0.76.1 filesystem scan, 0 findings |
+| Built the production Docker image locally and scanned it with no HIGH/CRITICAL findings | image `sha256:e351f458…`, Trivy 0.76.1 image scan exit 0 after Debian security updates |
+| Ran Alembic migrations inside the built image and smoke-tested the full authentication flow against the running container | `alembic upgrade head` (0001–0003), register/me/usage/login/refresh/logout over HTTP; post-logout refresh and access token returned `401` |
 | Measured in-process warm-cache latency with a repeatable harness | p50 0.772 ms, p95 0.878 ms, p99 1.066 ms over 200 hits, one provider call, [report](benchmark-report.md) |
 | Defined and tested stable failure contracts for auth, rate limits, provider quota, provider timeout, malformed output, and dependency outages | [failure policy](security.md), `tests/unit/` |
 | Added CI gates for linting, typing, coverage, tests, migrations, Compose, Docker build, web build/Playwright, Bandit, pip-audit, Gitleaks, and Trivy | `.github/workflows/ci.yml` |
@@ -47,6 +49,9 @@ These bullets use only the verified claims above:
   Playwright coverage.
 - Added CI security gates with Bandit, pip-audit, Gitleaks, and Trivy; removed all
   known dependency vulnerabilities and secret-scanning findings at scan time.
+- Built and scanned a production container image, applied Debian security updates
+  at build time, and smoke-tested migrations plus the authentication flow against
+  the running image.
 - Measured a 0.772 ms p50 warm-cache path with a repeatable benchmark that
   verifies one provider call across 200 cache hits.
 - Delivered browser, CLI, and REST clients over one versioned API, including
@@ -67,7 +72,7 @@ Do **not** claim any of the following until the corresponding evidence exists:
   client or infrastructure);
 - that the benchmark reflects Upstash, Neon, Gemini, or Render performance;
 - that migrations run automatically during deploys (they do not on the free
-  plan);
+  plan).
 
 ## 4. Interview framing
 

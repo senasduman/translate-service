@@ -280,8 +280,11 @@ Completed:
 
 - branch-coverage enforcement at 85% (measured 88.34% for
   `translaguard.application` and `translaguard.domain`);
-- Bandit, pip-audit, Gitleaks, and Trivy gates in CI, with no findings at scan
-  time;
+- Bandit, pip-audit, Gitleaks, and Trivy filesystem and image gates in CI, with
+  no findings at scan time;
+- a production container image built locally, scanned clean after Debian
+  security updates, and smoke-tested with migrations and the full authentication
+  flow;
 - a checks-gated Render Blueprint with a free Docker web service, `/health/live`
   health check, production Turnstile and HTTPS cookie settings, and secrets kept
   out of Git;

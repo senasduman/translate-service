@@ -17,6 +17,8 @@ No version has been tagged or published yet. The first planned release is
   packages (measured 88.34%).
 - CI security job for Bandit, pip-audit, Gitleaks over full history, and a Trivy
   filesystem scan.
+- CI builds the production image and scans it with Trivy for HIGH/CRITICAL
+  vulnerabilities and secrets.
 - Render Blueprint with a free Docker web service and a `/health/live` check.
 - Manual, serialized GitHub Actions migration workflow and ADR-0011.
 - Deployment guide, operations runbook, benchmark report, and measured-impact
@@ -29,6 +31,8 @@ No version has been tagged or published yet. The first planned release is
 - Replaced invariant assertions in production code with explicit errors so
   optimized Python runs cannot skip them.
 - The container now honors Render's `PORT` variable and falls back to 8000.
+- The Docker build copies the license file and applies available Debian security
+  updates before the image scan, removing fixed HIGH/CRITICAL base-image findings.
 
 ## [0.1.0] - Unreleased
 

@@ -108,6 +108,14 @@ jobs:
       - run: docker compose up -d --wait postgres redis
       - run: docker compose ps
       - run: docker build --build-arg VITE_TURNSTILE_MODE=mock -t translaguard:ci .
+      - uses: aquasecurity/trivy-action@0.36.0
+        with:
+          scan-type: image
+          image-ref: translaguard:ci
+          scanners: vuln,secret
+          severity: HIGH,CRITICAL
+          ignore-unfixed: true
+          exit-code: "1"
       - if: always()
         run: docker compose down -v
 

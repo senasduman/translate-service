@@ -6,10 +6,10 @@ targets a portfolio deployment that never attaches a payment method.
 
 > [!IMPORTANT]
 > The deployment artifacts in this repository (`render.yaml`, the migration
-> workflow, and the Docker image) are implemented and checked locally. A live
-> deployment has **not** been performed yet: no provider accounts or credentials
-> were available, and the local Docker daemon was not running. The steps below
-> are reproducible instructions, not a record of a completed deployment. Update
+> workflow, and the Docker image) are implemented and verified locally. A live
+> deployment has **not** been performed yet because no provider accounts or
+> credentials were available. The steps below are reproducible instructions, not
+> a record of a completed deployment. Update
 > [the runbook](runbook.md) with observed cold-start and smoke-test results after
 > the first real deployment.
 
@@ -271,9 +271,32 @@ The following checks were run locally on 2026-10-27:
 
 - `render.yaml` validated against the published Render Blueprint JSON schema.
 - The GitHub Actions workflow files parse as YAML.
-- The production Docker image build and container scan could not run because the
-  Docker daemon was unavailable; CI performs the image build. Trivy filesystem
-  scanning of the lock files and Dockerfile reported no HIGH or CRITICAL
-  findings.
+- The production Docker image built successfully from the checked-in
+  `Dockerfile` (image ID `sha256:e351f458…`). The runtime stage applies Debian
+  security updates available at build time; the resulting image reports OpenSSL
+  3.0.22.
+- A Trivy 0.76.1 image scan for HIGH and CRITICAL vulnerabilities and secrets
+  exited 0 with no findings after the Debian security update. Before the update,
+  the same scan reported 39 fixed findings in base packages (`libssl3`,
+  `openssl`, `perl-base`, `libgnutls30`, `libkrb5`, `libpcre2`, and `libcap2`).
+- Alembic applied revisions `0001` through `0003` inside the image against a
+  local PostgreSQL 18 instance, using the same image that is deployed.
+- The image served `/health/live`, `/health/ready`, `/`, and `/openapi.json` with
+  `200` responses, and the full authentication flow worked against it:
+  registration, `GET /auth/me`, usage, login, refresh, and logout returned
+  success; duplicate registration returned `409`, a wrong password returned
+  `401`, and refresh and `/auth/me` returned `401` after logout.
+- Translation returned the documented `503 TRANSLATION_UNAVAILABLE` because
+  Gemini was disabled for the smoke test, which confirms the authenticated
+  failure contract without consuming provider quota.
+- A container started with `PORT=9000` bound Uvicorn to port 9000, confirming the
+  Render port contract.
+
+Not verified:
+
 - No live provider credentials were available, so sections 4–7 remain
   instructions rather than verified results.
+- Render cold start, hosted latency, Turnstile, Neon, Upstash, and Gemini
+  behavior have not been observed on the hosted deployment.
+- The CI runs the image build and image scan on GitHub-hosted runners; the local
+  run above does not prove the hosted pipeline is green.

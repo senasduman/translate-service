@@ -244,7 +244,8 @@ class RotateRefreshToken:
         if result.outcome is not RotationOutcome.ROTATED:
             raise RefreshTokenInvalid
 
-        assert result.user_id is not None  # RotationResult validates this.
+        if result.user_id is None:
+            raise RuntimeError("A rotated session is missing its user id.")
         access = self._access_tokens.issue(user_id=result.user_id, now=now)
         return RotatedSession(
             access_token=access.token,

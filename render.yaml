@@ -1,0 +1,63 @@
+# Render Blueprint for the free portfolio deployment.
+#
+# Secrets use `sync: false`, so Render prompts for them during Blueprint setup
+# and keeps them out of Git. Render exposes environment variables as Docker
+# build arguments, which is how VITE_TURNSTILE_SITE_KEY reaches the Vite build.
+#
+# The database is Neon and the cache is Upstash; neither is provisioned here.
+# Apply migrations with the "Database migration" GitHub Actions workflow before
+# deploying a revision that needs a new schema.
+services:
+  - type: web
+    name: translaguard
+    runtime: docker
+    plan: free
+    region: frankfurt
+    dockerfilePath: ./Dockerfile
+    healthCheckPath: /health/live
+    autoDeployTrigger: checksPass
+    envVars:
+      - key: ENVIRONMENT
+        value: production
+      - key: LOG_LEVEL
+        value: INFO
+      - key: WEB_DIST_PATH
+        value: /app/web
+      - key: REFRESH_COOKIE_SECURE
+        value: "true"
+
+      - key: DATABASE_URL
+        sync: false
+      - key: REDIS_URL
+        sync: false
+      - key: CACHE_HMAC_KEY
+        sync: false
+      - key: CACHE_ENCRYPTION_KEY
+        sync: false
+
+      - key: JWT_PRIVATE_KEY
+        sync: false
+      - key: JWT_PUBLIC_KEY
+        sync: false
+
+      - key: TURNSTILE_ENABLED
+        value: "true"
+      - key: TURNSTILE_SECRET_KEY
+        sync: false
+      - key: TURNSTILE_EXPECTED_HOSTNAME
+        sync: false
+      - key: VITE_TURNSTILE_MODE
+        value: live
+      - key: VITE_TURNSTILE_SITE_KEY
+        sync: false
+
+      - key: GEMINI_ENABLED
+        value: "true"
+      - key: GEMINI_API_KEY
+        sync: false
+
+      # The experimental decision lab needs a local Ollaya instance and is not
+      # deployed. Production validation still rejects an enabled lab without
+      # its API key and base URL.
+      - key: DECISION_ENABLED
+        value: "false"

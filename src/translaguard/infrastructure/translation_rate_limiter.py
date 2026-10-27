@@ -20,7 +20,7 @@ logger = structlog.get_logger(__name__)
 
 _LIMIT_KEY_PREFIX = "translation:limit:v1:"
 _OPERATION_TIMEOUT_SECONDS = 3.0
-_TOKEN_BUCKETS_SCRIPT = """
+_BUCKET_LUA_SOURCE = """
 local count = #KEYS
 local clock = redis.call('TIME')
 local now = tonumber(clock[1]) + tonumber(clock[2]) / 1000000
@@ -206,7 +206,7 @@ class RedisTranslationRateLimiter:
         try:
             async with asyncio.timeout(_OPERATION_TIMEOUT_SECONDS):
                 result = await self._redis.eval(
-                    _TOKEN_BUCKETS_SCRIPT,
+                    _BUCKET_LUA_SOURCE,
                     len(specs),
                     *(spec.key for spec in specs),
                     *args,

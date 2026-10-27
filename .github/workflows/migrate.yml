@@ -1,0 +1,45 @@
+name: Database migration
+
+on:
+  workflow_dispatch:
+    inputs:
+      confirmation:
+        description: Type "migrate" to apply pending Alembic revisions to the configured database.
+        required: true
+        type: string
+
+concurrency:
+  group: database-migration
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+
+jobs:
+  migrate:
+    name: Apply Alembic migrations
+    if: inputs.confirmation == 'migrate'
+    runs-on: ubuntu-latest
+    environment: production
+    steps:
+      - uses: actions/checkout@v7
+      - uses: astral-sh/setup-uv@v10.3.0
+        with:
+          enable-cache: true
+          cache-dependency-glob: uv.lock
+      - run: uv python install
+      - run: uv sync --locked --no-dev
+      - name: Show current revision
+        env:
+          DATABASE_URL: ${{ secrets.DATABASE_URL }}
+        run: uv run alembic current
+      - name: Apply migrations
+        env:
+          DATABASE_URL: ${{ secrets.DATABASE_URL }}
+        run: uv run alembic upgrade head
+      - name: Verify head
+        env:
+          DATABASE_URL: ${{ secrets.DATABASE_URL }}
+        run: |
+          uv run alembic current
+          uv run alembic check

@@ -66,6 +66,17 @@ markers = [
     "gemini: integration tests that require a live Gemini API key",
 ]
 
+[tool.coverage.run]
+branch = true
+source = ["translaguard.application", "translaguard.domain"]
+
+[tool.coverage.report]
+fail_under = 85
+show_missing = true
+
+[tool.bandit]
+exclude_dirs = [".venv", "clients", "migrations", "tests"]
+
 [tool.mypy]
 plugins = ["pydantic.mypy"]
 

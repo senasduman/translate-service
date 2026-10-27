@@ -198,14 +198,17 @@ Application-side cache encryption does not change what is sent to Gemini.
   configurations. The site key is public; the secret key is server-only.
 - No stack traces or internal provider messages in public errors.
 - Request IDs in responses and sanitized structured logs.
-- Management and metrics endpoints protected separately from normal user JWTs.
+- Only health, documentation, and versioned API routes are exposed; there is no
+  administrative or metrics endpoint.
 - Database queries parameterized through SQLAlchemy.
 - Dependencies locked and checked in CI.
 
 ## 8. Secret management
 
-Local development uses a gitignored `.env`; production uses Render secrets.
-Only placeholder names and descriptions appear in `.env.example`.
+Local development uses a gitignored `.env`; production uses Render secrets. The
+manual migration workflow reads `DATABASE_URL` from a GitHub `production`
+environment secret, scoped to the deployment workflow. Only placeholder names and
+descriptions appear in `.env.example`.
 
 Expected secrets include:
 
@@ -215,7 +218,8 @@ Expected secrets include:
 - `JWT_PRIVATE_KEY` and `JWT_PUBLIC_KEY`;
 - `CACHE_ENCRYPTION_KEY` and `CACHE_HMAC_KEY`;
 - `TURNSTILE_SECRET_KEY`;
-- a protected metrics token and deploy hook where enabled.
+- the GitHub `production` environment `DATABASE_URL` used by the migration
+  workflow.
 
 Cache keys must be different URL-safe base64 values that decode to exactly 32
 bytes. `scripts/generate_dev_keys.py --write .env --cache-only` adds or rotates
@@ -260,7 +264,17 @@ defense, but redaction is not a substitute for avoiding sensitive logs.
   responses, logs, Redis values, and usage metadata.
 - Cache tests prove that plaintext is not visible in Redis, tampering is a miss,
   and concurrent identical misses make one provider call.
-- CI runs Ruff, mypy, pytest, migration checks, and the Docker Compose checks.
+- CI runs Ruff, mypy, pytest with an 85% branch-coverage gate for the application
+  and domain packages, migration checks, and the Docker Compose checks.
+- CI runs Bandit, pip-audit, Gitleaks over the full history, and a Trivy
+  filesystem scan for HIGH/CRITICAL vulnerabilities, secrets, and
+  misconfigurations.
+- The last local verification on 2026-10-27 recorded 235 passing tests,
+  88.34% branch coverage for the core packages, no Bandit findings, no known
+  dependency vulnerabilities, no Gitleaks leaks across the full Git history, and
+  no Trivy HIGH/CRITICAL findings. These are point-in-time results, not a
+  guarantee.
 - Performance and security claims are added to the CV only after a repeatable
-  report is committed.
+  report is committed. [docs/impact.md](impact.md) separates verified claims from
+  unmeasured ones.
 

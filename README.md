@@ -20,9 +20,11 @@ and use it as a practical learning resource.
 > The HTTP process, health contracts, first-party authentication API,
 > authenticated single-text translation boundary, translation
 > cache/limits/resilience slice, React web application, and Typer CLI are
-> runnable. Broader hardening and deployment verification are not complete.
-> Translation calls consume Gemini quota and send text to Google. Do not deploy
-> this as a security-critical service.
+> runnable. Hardening, security gates, benchmarks, and deployment artifacts are
+> implemented. A live free-tier deployment has not yet been verified, and the
+> project is not open source until a license is added. Translation calls consume
+> Gemini quota and send text to Google. Do not deploy this as a security-critical
+> service.
 
 ## Table of contents
 
@@ -78,11 +80,12 @@ The project has two complementary learning goals:
 | System architecture | Documented |
 | Security and threat model | Documented |
 | Learning roadmap | Documented |
-| Architecture decisions | ADR-0001 through ADR-0010 accepted |
+| Architecture decisions | ADR-0001 through ADR-0011 accepted |
 | Backend implementation | HTTP foundation, PostgreSQL/Redis Compose, readiness checks, Alembic migrations, first-party authentication API, authenticated Gemini translation boundary, encrypted Redis cache, token-bucket limits, metadata usage persistence, and experimental Ollaya decision slice implemented |
 | Web application | React demo implemented: registration, login, transparent refresh, same-origin translation, cache/latency/usage indicators, Injection Lab, responsive notice surfaces, CSP, and API-served production assets |
 | CLI | Typer client implemented: login/logout, translate with stdin and file input, languages, usage, OS-keyring credentials, pipe-safe stdout, and stable exit codes |
-| Automated verification | Unit, HTTP contract, PostgreSQL integration, fake-provider, cache/limit/lock, CLI, Playwright auth/translation flows, and opt-in live Gemini tests; Ruff, mypy, migration drift checks, a repeatable warm-cache benchmark, Docker image build, and a passing GitHub Actions CI pipeline are active |
+| Automated verification | 235 passing tests with 12 deselected integration/live tests; 88.34% branch coverage for the application and domain packages; Ruff, mypy, migration drift checks, warm-cache benchmark, Bandit, pip-audit, Gitleaks, Trivy, Docker image build, and Playwright flows active in CI |
+| Deployment artifacts | Multi-stage Docker image, Render Blueprint, and a manual GitHub Actions migration workflow implemented; live deployment not yet verified |
 | Public release | Not ready |
 
 The repository will remain under active development and testing until the
@@ -286,8 +289,9 @@ implemented.
 - Per-user request limits plus per-user and global provider-attempt budgets.
 - Duplicate cache-miss coalescing with a distributed lock and cache recheck.
 - Bounded provider timeouts plus jittered retries that do not retry quota errors.
-- A repeatable in-process warm-cache benchmark; real network and cold-start
-  measurements remain separate work.
+- A repeatable in-process warm-cache benchmark; the measured results and their
+  limits are recorded in [docs/benchmark-report.md](docs/benchmark-report.md).
+  Real network and cold-start measurements remain separate work.
 
 ### Developer experience
 
@@ -295,7 +299,7 @@ implemented.
 - Reproducible Python dependencies through `uv`.
 - Database migrations through Alembic.
 - Same-origin web client, external CLI client, and OpenAPI documentation.
-- Sanitized structured logs, health checks, and protected metrics.
+- Sanitized structured logs and health checks.
 - Automated linting, typing, tests, dependency checks, and container scanning.
 
 ## How it will work
@@ -424,7 +428,7 @@ regulated data, or personally identifiable information.
 | Local infrastructure | Docker and Docker Compose |
 | Testing | pytest, HTTPX, Playwright, provider contract mocks |
 | Quality and security | Ruff, mypy, Bandit, pip-audit, Gitleaks, Trivy |
-| CI/CD | GitHub Actions and a controlled Render deploy hook |
+| CI/CD | GitHub Actions with checks-gated Render Blueprint deploys |
 
 The reasons behind the most important choices are maintained as
 [Architecture Decision Records](docs/adr/README.md).
@@ -447,6 +451,12 @@ limit, services are suspended instead of generating a charge. Free services do
 not provide a production SLA, and the hosted instance will be described as a
 portfolio demo rather than a production translation platform.
 
+The repository contains the Blueprint (`render.yaml`), the production Docker
+image, and a manual migration workflow. The step-by-step setup, cost guardrails,
+migration ordering, and smoke tests are in
+[docs/deployment.md](docs/deployment.md). A live deployment has not been
+performed yet, so no demo URL, uptime, or cold-start number is claimed.
+
 ## Self-hosting model
 
 The open-source release will support two deployment choices:
@@ -459,7 +469,9 @@ A self-hosted installation will own its users, database, Redis cache, signing
 keys, encryption keys, quotas, and provider account. TranslaGuard will not send
 analytics or translation content back to a central TranslaGuard service.
 
-The verified self-hosting guide will cover:
+The free-tier deployment path is documented in
+[docs/deployment.md](docs/deployment.md) and [docs/runbook.md](docs/runbook.md).
+A broader self-hosting guide remains planned and will cover:
 
 - cloning a tagged release rather than an arbitrary development commit;
 - creating required signing, HMAC, and encryption keys;
@@ -493,6 +505,14 @@ built that way.
   and rejected alternatives.
 - [CLI guide](docs/cli.md) documents install, authentication, stdout/stderr
   behavior, and exit codes.
+- [Deployment guide](docs/deployment.md) covers Neon, Upstash, Turnstile, Gemini,
+  Render, migrations, and smoke tests.
+- [Operations runbook](docs/runbook.md) covers cold starts, incidents, secret
+  rotation, revocation, backup, and rollback.
+- [Benchmark report](docs/benchmark-report.md) records the measured warm-cache
+  results and their limitations.
+- [Measured impact](docs/impact.md) separates verified claims from unmeasured
+  ones for CV and interview use.
 
 Each milestone follows the same learning loop:
 
@@ -523,6 +543,14 @@ Planned verification includes:
 - Ruff, mypy, Bandit, pip-audit, Gitleaks, and Trivy in CI;
 - at least 85% branch coverage for the core application layer;
 - repeatable warm-cache and provider-latency reports.
+
+The current suite has 235 passing tests, 12 deselected integration/live tests,
+and 88.34% branch coverage for `translaguard.application` and
+`translaguard.domain` against an 85% gate. Bandit reports no findings, pip-audit
+reports no known vulnerabilities at scan time, Gitleaks finds no leaks in the
+full history, and Trivy reports no HIGH or CRITICAL findings. The warm-cache
+results are in [docs/benchmark-report.md](docs/benchmark-report.md). A broader
+adversarial corpus and load tests remain planned.
 
 No latency number, throughput number, injection-success rate, or other CV metric
 will be published until a reproducible benchmark produces it.
@@ -813,15 +841,24 @@ uv run pytest -m "integration and not ollaya and not gemini"
 
 `.github/workflows/ci.yml` runs on every pull request and every push to `main`:
 
-- Python linting, typing, unit tests (including the CLI), a CLI help smoke test,
-  and a warm-cache benchmark smoke run;
+- Python linting, typing, unit tests with branch-coverage enforcement, a CLI help
+  smoke test, and a warm-cache benchmark smoke run;
 - PostgreSQL migration upgrade, drift check, authentication and translation-usage
   repository integration tests (including concurrent refresh), downgrade, and
   re-upgrade against a service container;
 - Docker Compose configuration parsing, a live PostgreSQL/Redis health check, and
   a production Docker image build;
 - web client linting, production build, and Playwright auth/translation flows
-  against a route-mocked API.
+  against a route-mocked API;
+- security gates: Bandit, pip-audit, Gitleaks over the full Git history, and a
+  Trivy filesystem scan for HIGH/CRITICAL vulnerabilities, secrets, and
+  misconfigurations.
+
+`.github/workflows/migrate.yml` is a manual, serialized workflow that applies
+Alembic migrations to the production database. Render's free plan does not
+support pre-deploy commands, so migrations are a deliberate, separate step. See
+[docs/deployment.md](docs/deployment.md) and
+[ADR-0011](docs/adr/0011-run-migrations-outside-the-free-web-service.md).
 
 The live Ollaya and Gemini contract tests remain opt-in and are not part of CI.
 Run the harmless one-request Gemini fixture only when a real key is configured:
@@ -837,12 +874,14 @@ The best architectural entry points are:
 3. follow progress through the [Learning Roadmap](docs/roadmap.md);
 4. inspect the accepted [Architecture Decision Records](docs/adr/README.md).
 
-Later milestones will add verified workflows for:
+Deployment and operations entry points:
 
-- running the complete stack with Docker Compose;
-- creating Gemini, Neon, Upstash, and Turnstile free-plan resources;
-- managing local and hosted secrets safely;
-- executing tests, security checks, migrations, and benchmarks.
+- [docs/deployment.md](docs/deployment.md) for the free-tier Neon, Upstash,
+  Turnstile, Gemini, and Render setup;
+- [docs/runbook.md](docs/runbook.md) for cold starts, incidents, secret rotation,
+  revocation, backup, and rollback;
+- `render.yaml` for the Render Blueprint and
+  `.github/workflows/migrate.yml` for schema changes.
 
 ## Roadmap
 
@@ -873,7 +912,12 @@ Later milestones will add verified workflows for:
 - [x] Build the Typer CLI (login/logout, translation from an argument, stdin, or
       file, languages, usage, OS-keyring refresh credentials, pipe-safe stdout,
       stable exit codes, and mocked-transport command tests).
-- [ ] Complete hardening, benchmarks, and deployment verification.
+- [x] Complete hardening, security gates, coverage enforcement, deployment
+      artifacts, and reproducible benchmarks (Bandit, pip-audit, Gitleaks, Trivy,
+      88.34% branch coverage for the core packages, Render Blueprint, migration
+      workflow, deployment guide, runbook, and benchmark report).
+- [ ] Verify a live free-tier deployment, record cold-start and live latency, and
+      link the public demo (blocked on provider accounts and credentials).
 - [ ] Add open-source community files and publish the first release.
 
 Detailed learning objectives and exit criteria are in

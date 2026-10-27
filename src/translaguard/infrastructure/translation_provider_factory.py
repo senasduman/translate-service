@@ -16,7 +16,8 @@ def build_translation_provider(
         return DisabledTranslationProvider()
 
     api_key = settings.gemini_api_key
-    assert api_key is not None  # Settings validates enabled providers.
+    if api_key is None:
+        raise RuntimeError("Gemini is enabled without an API key.")
 
     return GeminiTranslationProvider(
         api_key=api_key.get_secret_value(),

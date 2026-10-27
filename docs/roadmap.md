@@ -273,6 +273,35 @@ detection and require a new login; this is documented as a known limitation in
   reproducible performance report.
 - CV bullets contain only observed features and measured results.
 
+Implementation status: hardening and deployment artifacts are complete; live
+deployment verification is pending.
+
+Completed:
+
+- branch-coverage enforcement at 85% (measured 88.34% for
+  `translaguard.application` and `translaguard.domain`);
+- Bandit, pip-audit, Gitleaks, and Trivy gates in CI, with no findings at scan
+  time;
+- a checks-gated Render Blueprint with a free Docker web service, `/health/live`
+  health check, production Turnstile and HTTPS cookie settings, and secrets kept
+  out of Git;
+- a serialized, manual GitHub Actions migration workflow because Render's free
+  plan does not support pre-deploy commands (ADR-0011);
+- deployment, runbook, benchmark, and measured-impact documentation;
+- a repeatable 200-iteration warm-cache report (p50 0.772 ms, p95 0.878 ms,
+  p99 1.066 ms, one provider call).
+
+Pending:
+
+- applying the Blueprint to a live Render workspace and creating the Neon,
+  Upstash, Turnstile, and Gemini resources;
+- running the live smoke test and recording cold-start and live latency;
+- linking a live demo URL and OpenAPI URL;
+- adding the remaining open-source community files and choosing a license.
+
+The pending items require provider accounts, credentials, and a running Docker
+daemon. They are not claimed as complete.
+
 ## Suggested learning rhythm
 
 For each milestone:

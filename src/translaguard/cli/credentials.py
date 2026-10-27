@@ -118,7 +118,6 @@ class KeyringCredentialStore:
                 ) from None
             self._keyring = keyring
             self._errors = errors
-        assert self._errors is not None
         return self._keyring, self._errors
 
 

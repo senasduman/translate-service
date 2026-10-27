@@ -46,4 +46,5 @@ RUN useradd --system --home-dir /app --shell /usr/sbin/nologin appuser \
 USER appuser
 
 EXPOSE 8000
-CMD ["uvicorn", "translaguard.bootstrap:create_app", "--factory", "--host", "0.0.0.0", "--port", "8000", "--workers", "1"]
+# Render injects PORT (10000 by default); local image runs keep 8000.
+CMD ["sh", "-c", "exec uvicorn translaguard.bootstrap:create_app --factory --host 0.0.0.0 --port \"${PORT:-8000}\" --workers 1"]

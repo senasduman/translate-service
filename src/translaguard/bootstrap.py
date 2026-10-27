@@ -102,7 +102,8 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     bot_verifier: DisabledBotVerifier | TurnstileVerifier
     if resolved_settings.turnstile_enabled:
         turnstile_secret = resolved_settings.turnstile_secret_key
-        assert turnstile_secret is not None  # Settings validates this.
+        if turnstile_secret is None:
+            raise RuntimeError("Turnstile is enabled without a secret key.")
         bot_verifier = TurnstileVerifier(
             secret_key=turnstile_secret.get_secret_value(),
             verify_url=str(resolved_settings.turnstile_verify_url),

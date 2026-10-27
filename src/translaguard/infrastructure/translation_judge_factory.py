@@ -13,10 +13,12 @@ def build_translation_judge(settings: Settings) -> OllayaTranslationJudge | None
         return None
 
     api_key = settings.decision_api_key
-    assert api_key is not None  # Settings validates enabled backends.
+    if api_key is None:
+        raise RuntimeError("The decision lab is enabled without an API key.")
 
     base_url = settings.decision_base_url
-    assert base_url is not None  # Settings validates enabled decision mode.
+    if base_url is None:
+        raise RuntimeError("The decision lab is enabled without a base URL.")
 
     return OllayaTranslationJudge(
         api_key=api_key.get_secret_value(),

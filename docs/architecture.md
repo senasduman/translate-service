@@ -526,9 +526,11 @@ provider is called more than once. It does not measure Upstash network latency,
 Gemini latency, or Render cold start, and it never consumes Gemini quota.
 
 A local 200-iteration run on 2026-10-22 reported p50 0.783 ms, p95 1.269 ms,
-p99 1.654 ms, and one provider call. These numbers vary between runs and are an
-in-process reference for this development machine, not a hosted performance
-claim.
+p99 1.654 ms, and one provider call. A repeat run on 2026-10-27 reported mean
+0.773 ms, p50 0.772 ms, p95 0.878 ms, p99 1.066 ms, and one provider call. These
+numbers vary between runs and are an in-process reference for this development
+machine, not a hosted performance claim. The full environment, method, and
+limitations are recorded in [the benchmark report](benchmark-report.md).
 
 ## 10. Runtime and deployment topology
 
@@ -549,8 +551,24 @@ production credentials.
 
 The service connects to Neon and Upstash over TLS. Render terminates public TLS
 and performs the `/health/live` check. Production secrets are configured in the
-Render dashboard and are never included in `render.yaml`.
+Render dashboard and are never included in `render.yaml`. The Blueprint keeps
+the service on the free plan, one instance, and one Uvicorn worker.
+
+The container honors Render's `PORT` variable and falls back to 8000 for local
+runs. Render exposes service environment variables to Docker builds as build
+arguments, which is how `VITE_TURNSTILE_SITE_KEY` reaches the Vite stage; the
+public site key is safe there, while the Turnstile secret and every other secret
+remain runtime-only.
+
+Render's free plan does not support a pre-deploy command. Schema changes run in a
+separate, serialized GitHub Actions workflow with `alembic upgrade head` and
+`alembic check`, using a `DATABASE_URL` environment secret. Application deploys
+are gated on CI checks. The ordering rules and recovery steps are in
+[the deployment guide](deployment.md), [the runbook](runbook.md), and
+[ADR-0011](adr/0011-run-migrations-outside-the-free-web-service.md).
 
 Render's free service can sleep after inactivity. Cold-start latency must be
-displayed in the web UI and excluded from warm-request performance claims.
+displayed in the web UI and excluded from warm-request performance claims. No
+live cold-start measurement exists yet; it is recorded as pending in the
+deployment guide and runbook.
 

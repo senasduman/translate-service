@@ -23,10 +23,11 @@ jobs:
           enable-cache: true
           cache-dependency-glob: uv.lock
       - run: uv python install
-      - run: uv sync --locked --dev
+      - run: uv sync --locked --dev --extra cli
       - run: uv run ruff check src tests migrations scripts
       - run: uv run mypy src tests
       - run: uv run pytest
+      - run: uv run translaguard --help
       - run: uv run python scripts/benchmark_warm_cache.py --iterations 5
 
   migrations:
@@ -57,7 +58,7 @@ jobs:
           enable-cache: true
           cache-dependency-glob: uv.lock
       - run: uv python install
-      - run: uv sync --locked --dev
+      - run: uv sync --locked --dev --extra cli
       - run: uv run alembic upgrade head
       - run: uv run alembic check
       - run: uv run alembic current

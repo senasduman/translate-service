@@ -107,8 +107,10 @@ shape; it does not certify translation quality or instruction isolation.
   shortly before expiry. A rejected refresh clears the in-memory token and returns
   the interface to the sign-in state; a transient network failure during proactive
   refresh is retried.
-- The planned CLI will store its refresh credential in the operating-system
-  keyring.
+- The CLI stores only the rotating refresh credential and account name in the
+  operating-system keyring. The access token stays in process memory, and
+  passwords are accepted only through a hidden prompt or stdin, never as a
+  command-line argument.
 
 Access tokens can remain usable until their short expiry if Redis is unavailable
 before revocation is recorded. Protected operations fail closed when the Redis
@@ -176,7 +178,7 @@ reported as `503`.
 
 Gemini Free Tier data can be used by Google to improve its products. The web UI
 and README warn users not to submit secrets, regulated data, or personally
-identifiable information; the CLI help must repeat that warning when it ships.
+identifiable information; the CLI help repeats that warning.
 Application-side cache encryption does not change what is sent to Gemini.
 
 ## 7. API hardening

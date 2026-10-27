@@ -2731,7 +2731,6 @@ dependencies = [
 [package.optional-dependencies]
 cli = [
     { name = "keyring" },
-    { name = "platformdirs" },
     { name = "rich" },
     { name = "typer" },
 ]
@@ -2764,7 +2763,6 @@ requires-dist = [
     { name = "google-genai", extras = ["aiohttp"], specifier = ">=2.17.0" },
     { name = "httpx", specifier = ">=0.28.1" },
     { name = "keyring", marker = "extra == 'cli'", specifier = ">=25.7.0" },
-    { name = "platformdirs", marker = "extra == 'cli'", specifier = ">=4.11.1" },
     { name = "prometheus-client", specifier = ">=0.26.0" },
     { name = "pydantic-settings", specifier = ">=2.15.0" },
     { name = "pyjwt", extras = ["crypto"], specifier = ">=2.13.0" },

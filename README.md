@@ -7,8 +7,8 @@ secured, tested, documented, and deployed—not only how an API call is made.
 
 TranslaGuard is used in three ways:
 
-- from a browser through the implemented React web application;
-- from a terminal through the planned CLI;
+- from a browser through the React web application;
+- from a terminal through the Typer CLI;
 - from another application through the versioned REST API.
 
 The long-term goal is to publish the project as open source so that other
@@ -19,9 +19,10 @@ and use it as a practical learning resource.
 > **TranslaGuard is in early development and is not a production release.**
 > The HTTP process, health contracts, first-party authentication API,
 > authenticated single-text translation boundary, translation
-> cache/limits/resilience slice, and React web application are runnable. The CLI
-> and broader hardening are not complete. Translation calls consume Gemini quota
-> and send text to Google. Do not deploy this as a security-critical service.
+> cache/limits/resilience slice, React web application, and Typer CLI are
+> runnable. Broader hardening and deployment verification are not complete.
+> Translation calls consume Gemini quota and send text to Google. Do not deploy
+> this as a security-critical service.
 
 ## Table of contents
 
@@ -77,11 +78,11 @@ The project has two complementary learning goals:
 | System architecture | Documented |
 | Security and threat model | Documented |
 | Learning roadmap | Documented |
-| Architecture decisions | ADR-0001 through ADR-0009 accepted |
+| Architecture decisions | ADR-0001 through ADR-0010 accepted |
 | Backend implementation | HTTP foundation, PostgreSQL/Redis Compose, readiness checks, Alembic migrations, first-party authentication API, authenticated Gemini translation boundary, encrypted Redis cache, token-bucket limits, metadata usage persistence, and experimental Ollaya decision slice implemented |
 | Web application | React demo implemented: registration, login, transparent refresh, same-origin translation, cache/latency/usage indicators, Injection Lab, responsive notice surfaces, CSP, and API-served production assets |
-| CLI | Not started |
-| Automated verification | Unit, HTTP contract, PostgreSQL integration, fake-provider, cache/limit/lock, Playwright auth/translation flows, and opt-in live Gemini tests; Ruff, mypy, migration drift checks, a repeatable warm-cache benchmark, Docker image build, and a passing GitHub Actions CI pipeline are active |
+| CLI | Typer client implemented: login/logout, translate with stdin and file input, languages, usage, OS-keyring credentials, pipe-safe stdout, and stable exit codes |
+| Automated verification | Unit, HTTP contract, PostgreSQL integration, fake-provider, cache/limit/lock, CLI, Playwright auth/translation flows, and opt-in live Gemini tests; Ruff, mypy, migration drift checks, a repeatable warm-cache benchmark, Docker image build, and a passing GitHub Actions CI pipeline are active |
 | Public release | Not ready |
 
 The repository will remain under active development and testing until the
@@ -139,9 +140,8 @@ claims. The decision and release criteria are documented in
 
 ## How TranslaGuard is used
 
-The REST API and React web application are implemented. The CLI example remains
-a target interface so all clients can be built against one coherent product
-contract.
+The REST API, React web application, and Typer CLI are implemented against one
+versioned HTTP contract.
 
 ### 1. Web application
 
@@ -164,7 +164,7 @@ disallowing framing and inline scripts.
 
 ### 2. Command-line interface
 
-The planned Typer CLI will allow terminal-based and scriptable use:
+The Typer CLI supports terminal-based and scriptable use:
 
 ```text
 translaguard login
@@ -175,11 +175,19 @@ translaguard usage
 translaguard logout
 ```
 
-The CLI will communicate through the public HTTP API rather than importing
-server internals. Translation text will be written to stdout so it can be piped
-to other tools; diagnostics and metadata will be written to stderr. Refresh
-credentials will be stored through the operating-system keyring instead of a
-plaintext configuration file.
+The CLI communicates only through the public HTTP API; it imports no server
+application, domain, infrastructure, or presentation modules. It stores the
+rotating refresh credential in the operating-system keyring and keeps the
+fifteen-minute access token in process memory.
+
+`translate` writes only the translated text to stdout so it can be piped.
+Metadata and diagnostics go to stderr, with `--quiet` and `--json` for scripts.
+Failures use stable exit codes instead of parsed messages. Install it with
+`uv sync --extra cli`; the full contract, exit-code table, and known limitations
+are in [docs/cli.md](docs/cli.md).
+
+Registration stays in the web client because it requires the Turnstile browser
+challenge. Users register in the browser, then sign in from the terminal.
 
 ### 3. REST API
 
@@ -242,8 +250,7 @@ Still planned:
 
 - registration and login rate limits;
 - a broader multilingual prompt-injection corpus;
-- request-body limits at the proxy layer and production hardening;
-- the Typer CLI.
+- request-body limits at the proxy layer and production hardening.
 
 ### Web application
 
@@ -263,8 +270,8 @@ Implemented in Milestone 4:
 
 ### Authentication
 
-The server-side authentication slice and browser client are implemented; the CLI
-client is still planned.
+The server-side authentication slice, browser client, and CLI client are
+implemented.
 
 - Username/password registration protected by Cloudflare Turnstile.
 - Argon2id password hashing.
@@ -464,10 +471,11 @@ The verified self-hosting guide will cover:
 - backing up and upgrading PostgreSQL safely;
 - rotating credentials and removing an installation.
 
-The web application is served by the self-hosted API container. The CLI will
-accept a named server profile or base URL, allowing one installation to be used
-from multiple computers without sharing server-side API keys. Users will still
-need to review Gemini and infrastructure-provider terms for their own deployment.
+The web application is served by the self-hosted API container. The CLI accepts
+a custom base URL through `--base-url` or `TRANSLAGUARD_BASE_URL` and stores one
+keyring credential per origin, allowing one installation to be used from
+multiple computers without sharing server-side API keys. Users will still need
+to review Gemini and infrastructure-provider terms for their own deployment.
 
 ## Learning and documentation
 
@@ -483,6 +491,8 @@ built that way.
   explicit learning goals and exit criteria.
 - [Architecture Decision Records](docs/adr/README.md) preserve important choices
   and rejected alternatives.
+- [CLI guide](docs/cli.md) documents install, authentication, stdout/stderr
+  behavior, and exit codes.
 
 Each milestone follows the same learning loop:
 
@@ -502,6 +512,8 @@ Planned verification includes:
 
 - unit tests for application use cases using fake ports;
 - PostgreSQL, Redis, API, CLI, and web integration tests;
+- CLI tests with a mocked HTTP transport and an in-memory credential store, so
+  neither a live server nor an operating-system keyring is required;
 - JWT claim, refresh replay, concurrent rotation, and logout tests;
 - malformed-output and extra-key tests (implemented); a broader
   prompt-injection adversarial corpus is still planned;
@@ -751,6 +763,24 @@ Turnstile modes. The runtime container uses the same server environment variable
 as the API, including the server-only Turnstile secret, database, Redis, JWT, and
 cache keys.
 
+### Run the CLI
+
+With the API running and an account created in the web client:
+
+```powershell
+uv sync --extra cli
+uv run translaguard login --username <name>
+uv run translaguard translate "Hello, world." --to tr
+uv run translaguard usage
+uv run translaguard logout
+```
+
+`login` prompts for the password, or accepts one line on stdin with
+`--password-stdin`. The API origin defaults to `http://127.0.0.1:8000` and can be
+changed with `--base-url` or `TRANSLAGUARD_BASE_URL`. See
+[docs/cli.md](docs/cli.md) for piping, JSON output, exit codes, and keyring
+limitations.
+
 ### Run the current quality checks
 
 ```powershell
@@ -768,6 +798,9 @@ pnpm test:e2e
 The benchmark uses `fakeredis` and a fake provider, so it never consumes Gemini
 quota. It measures the in-process warm-cache path, not real Upstash network
 latency or cold-start time. The default test run excludes integration tests.
+CLI tests need the `cli` extra; `uv sync --all-extras` in the setup section
+installs it.
+
 The PostgreSQL authentication and usage-repository tests create their schema in
 a disposable database and are run with:
 
@@ -780,7 +813,8 @@ uv run pytest -m "integration and not ollaya and not gemini"
 
 `.github/workflows/ci.yml` runs on every pull request and every push to `main`:
 
-- Python linting, typing, unit tests, and a warm-cache benchmark smoke run;
+- Python linting, typing, unit tests (including the CLI), a CLI help smoke test,
+  and a warm-cache benchmark smoke run;
 - PostgreSQL migration upgrade, drift check, authentication and translation-usage
   repository integration tests (including concurrent refresh), downgrade, and
   re-upgrade against a service container;
@@ -806,7 +840,6 @@ The best architectural entry points are:
 Later milestones will add verified workflows for:
 
 - running the complete stack with Docker Compose;
-- installing and configuring the CLI;
 - creating Gemini, Neon, Upstash, and Turnstile free-plan resources;
 - managing local and hosted secrets safely;
 - executing tests, security checks, migrations, and benchmarks.
@@ -823,8 +856,8 @@ Later milestones will add verified workflows for:
 - [x] Implement authentication and session security (API slice: Turnstile,
       Argon2id, Ed25519 access tokens, rotating opaque refresh tokens, reuse
       detection, logout denylisting, cookie and body transport, and PostgreSQL
-      concurrency tests; browser/CLI-specific client tests arrive with their
-      milestones).
+      concurrency tests; browser tests arrived in Milestone 4 and CLI tests in
+      Milestone 5).
 - [x] Implement the Gemini translation boundary and structured validation
       (authenticated API, fixed JSON envelope, strict output schema, language
       allowlist, size limits, metadata-only events, mocked tests, and an opt-in
@@ -837,7 +870,9 @@ Later milestones will add verified workflows for:
       same-origin translation, cache/latency/usage indicators, Injection Lab,
       responsive notices, CSP, Playwright flows, and API-served production
       assets verified in CI).
-- [ ] Build the Typer CLI.
+- [x] Build the Typer CLI (login/logout, translation from an argument, stdin, or
+      file, languages, usage, OS-keyring refresh credentials, pipe-safe stdout,
+      stable exit codes, and mocked-transport command tests).
 - [ ] Complete hardening, benchmarks, and deployment verification.
 - [ ] Add open-source community files and publish the first release.
 

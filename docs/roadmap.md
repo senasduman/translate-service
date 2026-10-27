@@ -222,6 +222,30 @@ hardening.
 - Network and API failures have stable non-zero exit codes.
 - CLI tests require neither a live server nor OS keyring access.
 
+Implementation status: complete. The `translaguard` console script in
+`src/translaguard/cli` implements `login`, `logout`, `translate`, `languages`,
+and `usage` against the public `/api/v1` contract. Translation text can come from
+an argument, stdin, or a UTF-8 file up to the 5,000-character API limit.
+
+Only the rotating refresh token and account name are persisted, in the
+operating-system keyring under the `translaguard-cli` service and a normalized
+per-origin account. The access token stays in process memory. Each authenticated
+command rotates the refresh token once and writes the replacement before
+continuing.
+
+`translate` writes only the translated text to stdout and metadata to stderr,
+with `--quiet` and `--json` modes. Exit codes are stable: `0` success, `2` usage,
+`3` not authenticated or keyring failure, `4` rejected credentials, `5` network,
+`6` request rejection, `7` server failure, and `130` interrupt. Tests use a mocked
+HTTP transport and an in-memory credential store, and an AST test enforces that
+the CLI imports no server application, domain, infrastructure, or presentation
+module.
+
+Registration remains a web-only flow because it requires the Turnstile browser
+challenge. Two concurrent CLI refreshes for one account can trigger reuse
+detection and require a new login; this is documented as a known limitation in
+`docs/cli.md` and ADR-0010.
+
 ## Milestone 6 — Hardening and publication
 
 ### Learn

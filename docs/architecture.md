@@ -186,6 +186,33 @@ They cover registration, login, transparent refresh, logout, translation
 indicators, persistent-storage hygiene, the Injection Lab, and mobile overflow
 without requiring a live database, Redis, Gemini, or Cloudflare account.
 
+### Terminal client
+
+The Typer CLI under `src/translaguard/cli` is a separate presentation adapter.
+It calls the public `/api/v1` contract through `httpx` and imports no server
+application, domain, infrastructure, or HTTP presentation modules. An AST test
+enforces that boundary.
+
+- Only the rotating refresh token and account name are persisted, in the
+  operating-system keyring keyed by the normalized API origin. The access token
+  stays in process memory.
+- Each authenticated command refreshes once. The replacement token is written
+  back before the command continues because the old token is invalid after
+  rotation.
+- `translate` accepts an argument, stdin, or a UTF-8 file up to the public
+  5,000-character limit. It writes only the translation to stdout; provider,
+  model, cache, latency, and rate-limit metadata go to stderr.
+- RFC 9457 `code` and `request_id` values are printed on stderr, and failures map
+  to stable exit codes so scripts do not parse prose.
+- Registration is not a CLI command because it requires the Turnstile browser
+  challenge. Users register in the web client and then log in from the terminal.
+- Tests use a mocked HTTP transport and an in-memory credential store, so no live
+  server or keyring is required.
+
+The credential and output contract is recorded in
+[ADR-0010](adr/0010-cli-keyring-credentials-and-stdout-contract.md), with usage in
+[cli.md](cli.md).
+
 ### Translation request
 
 ```json

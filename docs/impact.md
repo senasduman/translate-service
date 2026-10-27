@@ -26,6 +26,7 @@ Each claim has a reproducible source.
 | Scanned the repository for HIGH/CRITICAL vulnerabilities, secrets, and misconfigurations with no findings | Trivy 0.76.1 filesystem scan, 0 findings |
 | Built the production Docker image locally and scanned it with no HIGH/CRITICAL findings | image `sha256:e351f458…`, Trivy 0.76.1 image scan exit 0 after Debian security updates |
 | Ran Alembic migrations inside the built image and smoke-tested the full authentication flow against the running container | `alembic upgrade head` (0001–0003), register/me/usage/login/refresh/logout over HTTP; post-logout refresh and access token returned `401` |
+| Verified the CLI against the running container, not only mocked transports | keyring login, JSON usage, and languages succeeded; disabled provider returned exit 7; after logout usage returned exit 3; the keyring held only `version`, `username`, and `refresh_token` |
 | Measured in-process warm-cache latency with a repeatable harness | p50 0.772 ms, p95 0.878 ms, p99 1.066 ms over 200 hits, one provider call, [report](benchmark-report.md) |
 | Defined and tested stable failure contracts for auth, rate limits, provider quota, provider timeout, malformed output, and dependency outages | [failure policy](security.md), `tests/unit/` |
 | Added CI gates for linting, typing, coverage, tests, migrations, Compose, Docker build, web build/Playwright, Bandit, pip-audit, Gitleaks, and Trivy | `.github/workflows/ci.yml` |

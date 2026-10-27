@@ -83,7 +83,7 @@ The project has two complementary learning goals:
 | Architecture decisions | ADR-0001 through ADR-0011 accepted |
 | Backend implementation | HTTP foundation, PostgreSQL/Redis Compose, readiness checks, Alembic migrations, first-party authentication API, authenticated Gemini translation boundary, encrypted Redis cache, token-bucket limits, metadata usage persistence, and experimental Ollaya decision slice implemented |
 | Web application | React demo implemented: registration, login, transparent refresh, same-origin translation, cache/latency/usage indicators, Injection Lab, responsive notice surfaces, CSP, and API-served production assets |
-| CLI | Typer client implemented: login/logout, translate with stdin and file input, languages, usage, OS-keyring credentials, pipe-safe stdout, and stable exit codes |
+| CLI | Typer client implemented: login/logout, translate with stdin and file input, languages, usage, OS-keyring credentials, pipe-safe stdout, and stable exit codes; verified end-to-end against a local container |
 | Automated verification | 235 passing tests with 12 deselected integration/live tests; 88.34% branch coverage for the application and domain packages; Ruff, mypy, migration drift checks, warm-cache benchmark, Bandit, pip-audit, Gitleaks, Trivy filesystem and image scans, Docker image build, and Playwright flows active in CI |
 | Deployment artifacts | Multi-stage Docker image built and smoke-tested locally with migrations and the auth flow; Render Blueprint and a manual GitHub Actions migration workflow implemented; live deployment not yet verified |
 | Open-source readiness | MIT license, contribution guide, code of conduct, security policy, issue/PR templates, changelog, and release process added |

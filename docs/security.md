@@ -278,7 +278,10 @@ defense, but redaction is not a substitute for avoiding sensitive logs.
   built container image after Debian security updates. The image was also
   started against local PostgreSQL and Redis: migrations applied, health checks
   passed, and register/login/refresh/logout worked, with post-logout refresh and
-  access tokens rejected. These are point-in-time results, not a guarantee.
+  access tokens rejected. The CLI was also exercised against that container; the
+  OS keyring contained only `version`, `username`, and `refresh_token`, and
+  operations after logout failed with the documented not-authenticated exit code.
+  These are point-in-time results, not a guarantee.
 - Performance and security claims are added to the CV only after a repeatable
   report is committed. [docs/impact.md](impact.md) separates verified claims from
   unmeasured ones.

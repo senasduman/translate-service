@@ -291,6 +291,12 @@ The following checks were run locally on 2026-10-27:
   failure contract without consuming provider quota.
 - A container started with `PORT=9000` bound Uvicorn to port 9000, confirming the
   Render port contract.
+- The CLI ran against the same container: login with `--password-stdin`, `usage
+  --json`, and `languages` succeeded; `translate` returned exit code 7 with the
+  documented `TRANSLATION_UNAVAILABLE` problem because Gemini was disabled; and
+  `logout` removed the keyring entry, after which `usage` returned exit code 3.
+  Inspecting the OS keyring showed only `version`, `username`, and
+  `refresh_token`; no access token or password was stored.
 
 Not verified:
 
@@ -298,5 +304,10 @@ Not verified:
   instructions rather than verified results.
 - Render cold start, hosted latency, Turnstile, Neon, Upstash, and Gemini
   behavior have not been observed on the hosted deployment.
+- Cloudflare's always-pass Turnstile test secret returns no `action` field, while
+  the server requires `TURNSTILE_EXPECTED_ACTION`; the registration success path
+  cannot be exercised with test keys and returned `400`. The web widget is
+  configured with `action="register"`, matching the server default, but a real
+  widget verification remains part of the first live deployment.
 - The CI runs the image build and image scan on GitHub-hosted runners; the local
   run above does not prove the hosted pipeline is green.

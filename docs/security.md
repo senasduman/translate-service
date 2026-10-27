@@ -278,3 +278,6 @@ defense, but redaction is not a substitute for avoiding sensitive logs.
   report is committed. [docs/impact.md](impact.md) separates verified claims from
   unmeasured ones.
 
+Private vulnerability reporting instructions are in [SECURITY.md](../SECURITY.md).
+Do not open a public issue with exploit details or real user data.
+

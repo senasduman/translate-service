@@ -28,6 +28,7 @@ Each claim has a reproducible source.
 | Defined and tested stable failure contracts for auth, rate limits, provider quota, provider timeout, malformed output, and dependency outages | [failure policy](security.md), `tests/unit/` |
 | Added CI gates for linting, typing, coverage, tests, migrations, Compose, Docker build, web build/Playwright, Bandit, pip-audit, Gitleaks, and Trivy | `.github/workflows/ci.yml` |
 | Added Infrastructure-as-code deployment artifacts: a Render Blueprint, a Docker image, and a manual migration workflow | `render.yaml`, `Dockerfile`, `.github/workflows/migrate.yml`, [deployment guide](deployment.md) |
+| Released the project under the MIT License with contribution, security, and release documentation | `LICENSE`, `CONTRIBUTING.md`, `SECURITY.md`, `CODE_OF_CONDUCT.md`, [release process](release.md) |
 
 ## 2. Safe CV bullets
 
@@ -67,7 +68,6 @@ Do **not** claim any of the following until the corresponding evidence exists:
 - that the benchmark reflects Upstash, Neon, Gemini, or Render performance;
 - that migrations run automatically during deploys (they do not on the free
   plan);
-- that the project is open source (no license file exists yet).
 
 ## 4. Interview framing
 

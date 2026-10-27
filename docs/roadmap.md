@@ -288,6 +288,8 @@ Completed:
 - a serialized, manual GitHub Actions migration workflow because Render's free
   plan does not support pre-deploy commands (ADR-0011);
 - deployment, runbook, benchmark, and measured-impact documentation;
+- an MIT license, contribution guide, code of conduct, security policy,
+  issue/PR templates, changelog, and release process;
 - a repeatable 200-iteration warm-cache report (p50 0.772 ms, p95 0.878 ms,
   p99 1.066 ms, one provider call).
 
@@ -297,7 +299,7 @@ Pending:
   Upstash, Turnstile, and Gemini resources;
 - running the live smoke test and recording cold-start and live latency;
 - linking a live demo URL and OpenAPI URL;
-- adding the remaining open-source community files and choosing a license.
+- tagging and publishing the first release after live verification.
 
 The pending items require provider accounts, credentials, and a running Docker
 daemon. They are not claimed as complete.

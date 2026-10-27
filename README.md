@@ -11,20 +11,20 @@ TranslaGuard is used in three ways:
 - from a terminal through the Typer CLI;
 - from another application through the versioned REST API.
 
-The long-term goal is to publish the project as open source so that other
-developers can run it, study the decisions behind it, contribute improvements,
-and use it as a practical learning resource.
+The long-term goal is to publish the project as a tagged open-source release so
+that other developers can run it, study the decisions behind it, contribute
+improvements, and use it as a practical learning resource.
 
 > [!WARNING]
 > **TranslaGuard is in early development and is not a production release.**
 > The HTTP process, health contracts, first-party authentication API,
 > authenticated single-text translation boundary, translation
 > cache/limits/resilience slice, React web application, and Typer CLI are
-> runnable. Hardening, security gates, benchmarks, and deployment artifacts are
-> implemented. A live free-tier deployment has not yet been verified, and the
-> project is not open source until a license is added. Translation calls consume
-> Gemini quota and send text to Google. Do not deploy this as a security-critical
-> service.
+> runnable. Hardening, security gates, benchmarks, deployment artifacts, and
+> open-source community files are implemented. A live free-tier deployment has
+> not yet been verified, and no version has been tagged. Translation calls
+> consume Gemini quota and send text to Google. Do not deploy this as a
+> security-critical service.
 
 ## Table of contents
 
@@ -86,7 +86,8 @@ The project has two complementary learning goals:
 | CLI | Typer client implemented: login/logout, translate with stdin and file input, languages, usage, OS-keyring credentials, pipe-safe stdout, and stable exit codes |
 | Automated verification | 235 passing tests with 12 deselected integration/live tests; 88.34% branch coverage for the application and domain packages; Ruff, mypy, migration drift checks, warm-cache benchmark, Bandit, pip-audit, Gitleaks, Trivy, Docker image build, and Playwright flows active in CI |
 | Deployment artifacts | Multi-stage Docker image, Render Blueprint, and a manual GitHub Actions migration workflow implemented; live deployment not yet verified |
-| Public release | Not ready |
+| Open-source readiness | MIT license, contribution guide, code of conduct, security policy, issue/PR templates, changelog, and release process added |
+| Public release | First tagged release not published |
 
 The repository will remain under active development and testing until the
 documented acceptance criteria are satisfied. A public release will only be
@@ -384,9 +385,10 @@ REST security guidance. Exact controls, trust boundaries, residual risks, and
 fail-open/fail-closed decisions are documented in
 [Security and Threat Model](docs/security.md).
 
-Security issues should not be opened as public exploit descriptions after the
-project is released. A private reporting process will be added before the first
-public version.
+Security issues should not be opened as public exploit descriptions. Follow
+[SECURITY.md](SECURITY.md) to report a vulnerability privately through GitHub
+Security Advisories. The full threat model and residual risks are in
+[Security and Threat Model](docs/security.md).
 
 ## Privacy and data handling
 
@@ -513,6 +515,14 @@ built that way.
   results and their limitations.
 - [Measured impact](docs/impact.md) separates verified claims from unmeasured
   ones for CV and interview use.
+- [Contributing guide](CONTRIBUTING.md) covers setup, quality gates, architecture
+  rules, and pull-request expectations.
+- [Security policy](SECURITY.md) explains private vulnerability reporting and
+  scope.
+- [Release process](docs/release.md) documents versioning, tagging, and post-release
+  verification.
+- [Changelog](CHANGELOG.md) records user-visible changes; no version is tagged
+  yet.
 
 Each milestone follows the same learning loop:
 
@@ -918,38 +928,38 @@ Deployment and operations entry points:
       workflow, deployment guide, runbook, and benchmark report).
 - [ ] Verify a live free-tier deployment, record cold-start and live latency, and
       link the public demo (blocked on provider accounts and credentials).
-- [ ] Add open-source community files and publish the first release.
+- [x] Add the MIT license and open-source community files (contribution guide,
+      code of conduct, security policy, issue/PR templates, changelog, and
+      release process).
+- [ ] Publish the first tagged release after live deployment verification.
 
 Detailed learning objectives and exit criteria are in
 [docs/roadmap.md](docs/roadmap.md).
 
 ## Open-source and contribution plan
 
-TranslaGuard is intended to become an open-source educational project after its
-core functionality and security behavior have been verified. The public release
-will include:
+TranslaGuard is MIT licensed. The repository now includes:
 
-- an OSI-compatible license;
-- `CONTRIBUTING.md` with environment setup and pull-request expectations;
-- a Code of Conduct;
-- `SECURITY.md` with private vulnerability-reporting instructions;
-- issue and pull-request templates;
-- a versioning and release process;
-- contributor-friendly tasks linked to the learning roadmap.
+- [LICENSE](LICENSE) (MIT);
+- [CONTRIBUTING.md](CONTRIBUTING.md) with environment setup and pull-request
+  expectations;
+- [CODE_OF_CONDUCT.md](CODE_OF_CONDUCT.md);
+- [SECURITY.md](SECURITY.md) with private vulnerability-reporting instructions;
+- issue forms and a pull-request template under `.github/`;
+- [CHANGELOG.md](CHANGELOG.md) and a documented
+  [release process](docs/release.md).
 
-Contributions will be expected to preserve the architectural boundaries, include
-tests for behavior changes, avoid adding telemetry that captures translation
-content, and document meaningful design decisions.
-
-Until those files and the first verified release exist, this repository should
-be treated as work in progress rather than a stable dependency.
+Contributions are expected to preserve the architectural boundaries, include
+tests for behavior changes, avoid telemetry that captures translation content,
+and document meaningful design decisions. The first tagged release (`v0.1.0`)
+is pending live deployment verification; until then, treat the repository as
+work in progress rather than a stable dependency.
 
 ## License
 
-No license has been added yet. Without a license, the repository is **not legally
-open source**, even if its source code is publicly visible. An OSI-compatible
-license will be selected and added before the public open-source release. Until
-then, all rights remain reserved by the repository owner.
+TranslaGuard is released under the [MIT License](LICENSE).
+
+Copyright (c) 2026 senasduman.
 
 ## Primary references
 

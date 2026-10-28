@@ -843,7 +843,7 @@ The PostgreSQL authentication and usage-repository tests create their schema in
 a disposable database and are run with:
 
 ```powershell
-$env:TEST_DATABASE_URL = "postgresql+asyncpg://user:password@localhost:5432/translaguard_test"
+$env:TEST_DATABASE_URL = "postgresql+asyncpg://user:password@127.0.0.1:5432/translaguard_test"
 uv run pytest -m "integration and not ollaya and not gemini"
 ```
 

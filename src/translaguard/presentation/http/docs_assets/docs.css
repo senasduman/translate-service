@@ -241,6 +241,7 @@ button {
 
 .brand {
   display: inline-flex;
+  flex: 0 0 auto;
   align-items: center;
   gap: 10px;
   min-width: 0;
@@ -1686,6 +1687,10 @@ button {
     letter-spacing: 0.06em;
   }
 
+  .site-nav a[href="#overview"] {
+    display: none;
+  }
+
   .masthead-cta {
     grid-template-columns: minmax(0, 1fr);
   }
@@ -1706,6 +1711,12 @@ button {
   #swagger-ui .swagger-ui .opblock .opblock-summary-path {
     padding-left: 8px;
     font-size: 0.72rem;
+  }
+}
+
+@media (max-width: 360px) {
+  .site-nav a[href="/openapi.json"] {
+    display: none;
   }
 }
 

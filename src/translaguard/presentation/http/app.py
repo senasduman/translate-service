@@ -11,6 +11,7 @@ from translaguard.application.translate import TranslateText
 from translaguard.application.translation_usage import GetTranslationUsage
 from translaguard.presentation.http.auth.routes import AuthCookies
 from translaguard.presentation.http.auth.routes import router as auth_router
+from translaguard.presentation.http.cli_guide import install_cli_guide
 from translaguard.presentation.http.docs import install_api_docs
 from translaguard.presentation.http.errors import install_error_handlers
 from translaguard.presentation.http.middleware import (
@@ -62,6 +63,7 @@ def create_http_app(
     if authentication is not None and translation is not None:
         app.include_router(translation_router)
     install_api_docs(app, app_name=app_name, app_version=app_version)
+    install_cli_guide(app, app_name=app_name, app_version=app_version)
     if web_dist_path is not None:
         install_web_assets(app, web_dist_path)
     return app

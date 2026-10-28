@@ -91,6 +91,41 @@ async def test_docs_remain_available_without_a_csp_override(web_dist: Path) -> N
     assert "TranslaGuard Test · API reference" in response.text
     assert "/docs/assets/docs.css" in response.text
     assert 'id="swagger-ui"' in response.text
+    assert 'href="/cli"' in response.text
+
+
+async def test_cli_guide_is_served_with_security_headers(web_dist: Path) -> None:
+    async with client(build_app(web_dist)) as http:
+        response = await http.get("/cli")
+
+    assert response.status_code == 200
+    assert response.headers["cache-control"] == "no-cache"
+    assert response.headers["x-content-type-options"] == "nosniff"
+    assert "default-src 'self'" in response.headers["content-security-policy"]
+    assert "script-src 'self'" in response.headers["content-security-policy"]
+    assert "TranslaGuard Test · CLI guide" in response.text
+    assert "/cli/assets/cli.css" in response.text
+    assert "/cli/assets/cli.js" in response.text
+    assert "data-copy=" in response.text
+    assert 'id="step-01"' in response.text
+    assert 'href="/docs"' in response.text
+
+
+async def test_cli_guide_assets_are_served_locally(web_dist: Path) -> None:
+    async with client(build_app(web_dist)) as http:
+        stylesheet = await http.get("/cli/assets/cli.css")
+        script = await http.get("/cli/assets/cli.js")
+        missing = await http.get("/cli/assets/not-there.js")
+
+    assert stylesheet.status_code == 200
+    assert stylesheet.headers["content-type"].startswith("text/css")
+    assert ".cli-step" in stylesheet.text
+    assert stylesheet.headers["cache-control"] == "no-cache"
+    assert script.status_code == 200
+    assert script.headers["content-type"].startswith("text/javascript")
+    assert "navigator.clipboard" in script.text
+    assert script.headers["cache-control"] == "no-cache"
+    assert missing.status_code == 404
 
 
 async def test_docs_assets_are_served_locally(web_dist: Path) -> None:

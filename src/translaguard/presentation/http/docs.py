@@ -3,20 +3,18 @@
 from __future__ import annotations
 
 from html import escape
-from pathlib import Path
 
 from fastapi import FastAPI, HTTPException
 from fastapi.responses import FileResponse, HTMLResponse
 
-_ASSET_DIRECTORY = Path(__file__).resolve().with_name("docs_assets")
+from translaguard.presentation.http.manual_assets import (
+    ASSET_DIRECTORY,
+    FONT_MEDIA_TYPES,
+)
+
 _ASSET_MEDIA_TYPES = {
     "docs.css": "text/css; charset=utf-8",
-    "jetbrains-mono-400-normal-latin-ext.woff2": "font/woff2",
-    "jetbrains-mono-400-normal-latin.woff2": "font/woff2",
-    "source-serif-4-400-normal-latin-ext.woff2": "font/woff2",
-    "source-serif-4-400-normal-latin.woff2": "font/woff2",
-    "vt323-400-normal-latin-ext.woff2": "font/woff2",
-    "vt323-400-normal-latin.woff2": "font/woff2",
+    **FONT_MEDIA_TYPES,
 }
 
 _DOCS_HTML = """<!doctype html>
@@ -53,6 +51,7 @@ _DOCS_HTML = """<!doctype html>
       <nav class="site-nav" aria-label="API reference sections">
         <a href="#overview">Overview</a>
         <a href="#endpoints">Endpoints</a>
+        <a href="/cli">CLI guide</a>
         <a href="/openapi.json">OpenAPI JSON</a>
       </nav>
 
@@ -179,6 +178,7 @@ _DOCS_HTML = """<!doctype html>
       <span>TranslaGuard · FastAPI, React, Gemini</span>
       <span>
         <a href="/">Translation app</a> ·
+        <a href="/cli">CLI guide</a> ·
         <a href="/openapi.json">OpenAPI JSON</a>
       </span>
     </footer>
@@ -247,7 +247,7 @@ def install_api_docs(app: FastAPI, *, app_name: str, app_version: str) -> None:
             else "public, max-age=31536000, immutable"
         )
         return FileResponse(
-            _ASSET_DIRECTORY / asset_name,
+            ASSET_DIRECTORY / asset_name,
             media_type=media_type,
             headers={"Cache-Control": cache_control},
         )

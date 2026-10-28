@@ -1,0 +1,549 @@
+/* TranslaGuard CLI guide — layered on the shared manual shell. */
+
+.cli-page {
+  width: min(1240px, calc(100% - clamp(2rem, 6vw, 4rem)));
+  margin: 0 auto;
+  padding: 0 0 40px;
+}
+
+.cli-masthead .manual-title {
+  max-width: 24ch;
+}
+
+.cli-quickstart .masthead-install-bar {
+  gap: 10px;
+}
+
+.cli-quickstart .masthead-install-bar > span:first-child {
+  margin-right: auto;
+}
+
+.cli-section {
+  margin-top: 34px;
+  padding-top: 26px;
+  border-top: 1px solid var(--rule-soft);
+}
+
+/* ------------------------------------------------------------------ */
+/* Command map                                                         */
+/* ------------------------------------------------------------------ */
+
+.cli-map {
+  display: grid;
+  grid-template-columns: repeat(5, minmax(0, 1fr));
+  gap: 1px;
+  border: 1px solid var(--rule-soft);
+  background: var(--rule-soft);
+}
+
+.cli-map__item {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  min-height: 148px;
+  padding: 15px 14px 13px;
+  border-bottom: 0;
+  background: var(--bg-surface);
+  color: var(--ink);
+  transition:
+    background-color 160ms ease,
+    transform 160ms var(--ease-out);
+}
+
+.cli-map__item:hover,
+.cli-map__item:focus-visible {
+  border-bottom: 0;
+  background: var(--bg-surface-hover);
+  color: var(--ink);
+}
+
+.cli-map__item:active {
+  transform: scale(0.995);
+}
+
+.cli-map__cmd {
+  color: var(--accent);
+  font-family: var(--font-mono);
+  font-size: 0.82rem;
+  font-weight: 500;
+  letter-spacing: 0.02em;
+  line-height: 1.4;
+}
+
+.cli-map__desc {
+  color: var(--ink-soft);
+  font-size: 0.82rem;
+  line-height: 1.45;
+}
+
+.cli-map__meta {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  margin-top: auto;
+  padding-top: 8px;
+  border-top: 1px dotted var(--rule-soft);
+  color: var(--ink-mute);
+  font-family: var(--font-mono);
+  font-size: 0.52rem;
+  letter-spacing: 0.1em;
+  line-height: 1.4;
+  text-transform: uppercase;
+}
+
+.cli-map__auth {
+  color: var(--warn);
+  white-space: nowrap;
+}
+
+.cli-map__auth--public,
+.cli-map__auth--neutral {
+  color: var(--ink-mute);
+}
+
+.cli-map__auth--public {
+  color: var(--accent);
+}
+
+.cli-map__step {
+  flex: 0 0 auto;
+  color: var(--ink-mute);
+  white-space: nowrap;
+}
+
+/* ------------------------------------------------------------------ */
+/* Steps                                                               */
+/* ------------------------------------------------------------------ */
+
+.cli-step {
+  display: grid;
+  grid-template-columns: 84px minmax(0, 1fr);
+  column-gap: clamp(16px, 2.4vw, 30px);
+  padding: 30px 0 32px;
+  border-bottom: 1px solid var(--rule-soft);
+}
+
+.cli-step:first-child {
+  padding-top: 18px;
+}
+
+.cli-step:last-child {
+  padding-bottom: 8px;
+  border-bottom: 0;
+}
+
+.cli-step__rail {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  align-items: flex-start;
+  align-self: start;
+  padding: 2px 0 0;
+  border-right: 1px dotted var(--rule-soft);
+}
+
+.cli-step__num {
+  color: var(--accent);
+  font-family: var(--font-display);
+  font-size: 2.9rem;
+  letter-spacing: 0.02em;
+  line-height: 0.8;
+}
+
+.cli-step__label {
+  color: var(--ink-mute);
+  font-family: var(--font-mono);
+  font-size: 0.52rem;
+  letter-spacing: 0.18em;
+  line-height: 1;
+  text-transform: uppercase;
+}
+
+.cli-step__body {
+  display: grid;
+  gap: 13px;
+  min-width: 0;
+}
+
+.cli-step__body > .eyebrow {
+  margin: 0;
+  color: var(--ink-mute);
+}
+
+.cli-step__body > h2 {
+  color: var(--ink);
+  font-size: clamp(1.45rem, 2.6vw, 1.9rem);
+  line-height: 1;
+}
+
+.cli-step__text {
+  max-width: 74ch;
+  color: var(--ink-soft);
+  font-size: 0.98rem;
+  line-height: 1.62;
+}
+
+.cli-step__text code,
+.cli-note code,
+.cli-limits code {
+  padding: 1px 4px;
+  border: 1px solid var(--rule-soft);
+  background: var(--bg);
+  color: var(--ink);
+  font-size: 0.82em;
+  overflow-wrap: anywhere;
+}
+
+/* ------------------------------------------------------------------ */
+/* Terminal panels                                                     */
+/* ------------------------------------------------------------------ */
+
+.cli-term {
+  min-width: 0;
+  border: 1px solid var(--rule-soft);
+  background: var(--bg);
+}
+
+.cli-term__bar {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 6px 12px;
+  border-bottom: 1px solid var(--rule-soft);
+  background: var(--bg-surface);
+  color: var(--ink-mute);
+  font-family: var(--font-mono);
+  font-size: 0.55rem;
+  font-weight: 500;
+  letter-spacing: 0.12em;
+  line-height: 1.4;
+  text-transform: uppercase;
+}
+
+.cli-term__name {
+  margin-right: auto;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.cli-term__lang {
+  flex: 0 0 auto;
+  color: var(--ink-mute);
+  white-space: nowrap;
+}
+
+.cli-term pre {
+  margin: 0;
+  padding: 14px 14px 15px;
+  overflow-x: auto;
+  color: var(--ink);
+  font-family: var(--font-mono);
+  font-size: 0.72rem;
+  line-height: 1.85;
+  overflow-wrap: anywhere;
+  white-space: pre-wrap;
+}
+
+.term-comment {
+  color: var(--ink-mute);
+  font-style: italic;
+}
+
+.term-out {
+  color: var(--ink);
+}
+
+.term-meta {
+  color: var(--ink-mute);
+}
+
+.term-success {
+  color: var(--accent);
+}
+
+.term-tag {
+  display: inline-block;
+  margin-right: 6px;
+  padding: 0 4px;
+  border: 1px solid var(--rule-soft);
+  color: var(--ink-mute);
+  font-size: 0.56rem;
+  letter-spacing: 0.1em;
+  line-height: 1.5;
+  text-transform: uppercase;
+}
+
+.cli-term-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  align-items: start;
+  gap: 14px;
+}
+
+/* ------------------------------------------------------------------ */
+/* Notes and browser panel                                             */
+/* ------------------------------------------------------------------ */
+
+.cli-note {
+  position: relative;
+  max-width: 78ch;
+  padding-left: 20px;
+  color: var(--ink-mute);
+  font-size: 0.86rem;
+  line-height: 1.55;
+}
+
+.cli-note::before {
+  position: absolute;
+  top: 0;
+  left: 0;
+  color: var(--accent);
+  content: "↳";
+  font-family: var(--font-mono);
+}
+
+.cli-note--warm {
+  padding: 10px 12px 10px 32px;
+  border: 1px solid rgba(232, 196, 106, 0.36);
+  background: var(--warn-tint);
+  color: var(--ink-soft);
+}
+
+.cli-note--warm::before {
+  top: 10px;
+  left: 12px;
+  color: var(--warn);
+}
+
+.cli-browser {
+  border: 1px solid var(--rule-soft);
+  background: var(--bg);
+}
+
+.cli-browser__body {
+  display: grid;
+  gap: 12px;
+  justify-items: start;
+  padding: 16px 14px 17px;
+  background: var(--bg-surface);
+}
+
+.cli-browser__body p {
+  max-width: 62ch;
+  color: var(--ink-soft);
+  font-size: 0.92rem;
+  line-height: 1.55;
+}
+
+.cli-browser__body .masthead-btn {
+  width: auto;
+  min-height: 38px;
+  padding: 6px 16px;
+}
+
+/* ------------------------------------------------------------------ */
+/* Exit codes and limits                                               */
+/* ------------------------------------------------------------------ */
+
+.cli-table {
+  width: 100%;
+  border: 1px solid var(--rule-soft);
+  border-collapse: collapse;
+  background: var(--bg-surface);
+}
+
+.cli-table th {
+  padding: 9px 12px;
+  border-bottom: 1px solid var(--rule-soft);
+  color: var(--ink-mute);
+  font-family: var(--font-mono);
+  font-size: 0.56rem;
+  font-weight: 500;
+  letter-spacing: 0.12em;
+  line-height: 1.4;
+  text-align: left;
+  text-transform: uppercase;
+}
+
+.cli-table td {
+  padding: 10px 12px;
+  border-bottom: 1px dotted var(--rule-soft);
+  color: var(--ink-soft);
+  font-size: 0.86rem;
+  line-height: 1.5;
+  vertical-align: top;
+}
+
+.cli-table tbody tr:last-child td {
+  border-bottom: 0;
+}
+
+.cli-table tbody tr:hover {
+  background: var(--bg-surface-hover);
+}
+
+.cli-table th:first-child,
+.cli-table td:first-child {
+  width: 64px;
+}
+
+.cli-table td:first-child {
+  color: var(--accent);
+  font-family: var(--font-mono);
+  font-size: 0.74rem;
+  font-weight: 500;
+  white-space: nowrap;
+}
+
+.cli-table td strong {
+  color: var(--ink);
+  font-weight: 600;
+}
+
+.cli-limits {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 14px;
+}
+
+.cli-limits .notice {
+  align-content: start;
+}
+
+.notice--wide {
+  grid-column: 1 / -1;
+}
+
+/* ------------------------------------------------------------------ */
+/* Copy control (injected by cli.js)                                   */
+/* ------------------------------------------------------------------ */
+
+.term-copy {
+  flex: 0 0 auto;
+  min-height: 24px;
+  padding: 1px 7px;
+  border: 1px solid var(--rule-soft);
+  background: transparent;
+  color: var(--ink-mute);
+  font-family: var(--font-mono);
+  font-size: 0.52rem;
+  font-weight: 500;
+  letter-spacing: 0.1em;
+  line-height: 1.5;
+  text-transform: uppercase;
+  transition:
+    border-color 150ms ease,
+    color 150ms ease,
+    background-color 150ms ease;
+}
+
+.term-copy:hover,
+.term-copy:focus-visible {
+  border-color: var(--accent);
+  color: var(--accent);
+}
+
+.term-copy[data-state="copied"] {
+  border-color: var(--accent);
+  background: var(--accent-tint);
+  color: var(--accent);
+}
+
+.term-copy[data-state="failed"] {
+  border-color: rgba(255, 143, 143, 0.5);
+  color: var(--danger);
+}
+
+.visually-hidden {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  margin: -1px;
+  padding: 0;
+  overflow: hidden;
+  border: 0;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+
+/* ------------------------------------------------------------------ */
+/* Responsive                                                          */
+/* ------------------------------------------------------------------ */
+
+@media (max-width: 1100px) {
+  .cli-map {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+}
+
+@media (max-width: 900px) {
+  .cli-term-grid {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+@media (max-width: 720px) {
+  .cli-map {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .cli-map__item {
+    min-height: 0;
+  }
+
+  .cli-step {
+    grid-template-columns: minmax(0, 1fr);
+    row-gap: 12px;
+    padding: 26px 0 28px;
+  }
+
+  .cli-step__rail {
+    flex-direction: row;
+    align-items: baseline;
+    gap: 8px;
+    padding: 0 0 8px;
+    border-right: 0;
+    border-bottom: 1px dotted var(--rule-soft);
+  }
+
+  .cli-step__num {
+    font-size: 2.1rem;
+  }
+
+  .cli-limits {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+@media (max-width: 360px) {
+  .site-nav a[href="#exit-codes"] {
+    display: none;
+  }
+}
+
+@media (max-width: 560px) {
+  .site-nav a[href="#step-01"] {
+    display: none;
+  }
+
+  .cli-table th,
+  .cli-table td {
+    padding: 8px;
+  }
+
+  .cli-table td {
+    font-size: 0.8rem;
+  }
+
+  .cli-term__bar {
+    padding: 5px 10px;
+  }
+
+  .cli-term pre {
+    padding: 12px 10px 13px;
+    font-size: 0.66rem;
+  }
+}

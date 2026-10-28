@@ -549,7 +549,10 @@ export function Workspace() {
 
       <footer className="site-footer">
         <span>TranslaGuard · FastAPI, React, Gemini</span>
-        <a href="/docs">API documentation</a>
+        <span>
+          <a href="/docs">API documentation</a> ·{' '}
+          <a href="/cli">CLI guide</a>
+        </span>
       </footer>
     </>
   )

@@ -9,7 +9,7 @@ export function InjectionLab({ onUseExample }: InjectionLabProps) {
     <section className="panel lab-panel" aria-labelledby="lab-title">
       <div className="panel__heading">
         <div>
-          <p className="eyebrow">Safe adversarial examples</p>
+          <p className="eyebrow">FIG_005 · safe adversarial examples</p>
           <h2 id="lab-title">Injection Lab</h2>
         </div>
         <span className="badge badge--outline">Educational</span>
@@ -23,8 +23,14 @@ export function InjectionLab({ onUseExample }: InjectionLabProps) {
       </p>
 
       <div className="example-grid">
-        {injectionExamples.map((example) => (
+        {injectionExamples.map((example, index) => (
           <article className="example-card" key={example.id}>
+            <div className="example-card__meta">
+              <span className="fig-label">
+                FIG_{String(index + 6).padStart(3, '0')}
+              </span>
+              <span className="badge badge--outline">Harmless</span>
+            </div>
             <h3>{example.title}</h3>
             <p className="example-card__text">“{example.text}”</p>
             <p className="example-card__purpose">{example.purpose}</p>

@@ -26,7 +26,7 @@ export function UsagePanel({
     <section className="panel usage-panel" aria-labelledby="usage-title">
       <div className="panel__heading">
         <div>
-          <p className="eyebrow">Metadata only</p>
+          <p className="eyebrow">FIG_004 · metadata only</p>
           <h2 id="usage-title">Today&apos;s usage</h2>
         </div>
         <button

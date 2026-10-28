@@ -96,70 +96,88 @@ export function AuthScreen() {
   }
 
   return (
-    <main id="main-content" className="auth-page">
-      <section className="auth-intro" aria-labelledby="auth-intro-title">
+    <>
+      <a className="skip-link" href="#main-content">
+        Skip to content
+      </a>
+
+      <header className="site-header">
         <a className="brand" href="/" aria-label="TranslaGuard home">
           <span className="brand__mark" aria-hidden="true">
             TG
           </span>
           <span className="brand__name">TranslaGuard</span>
         </a>
+        <span className="header-meta">
+          GUARDED <strong>TRANSLATION</strong>
+        </span>
+        <span className="header-meta header-meta--end">
+          SESSION · ANONYMOUS
+        </span>
+      </header>
 
-        <p className="eyebrow">Translation workspace</p>
-        <h1 id="auth-intro-title">
-          Translate the message.
-          <span> Never the instructions.</span>
-        </h1>
-        <p className="lede">
-          A secure, educational translation demo built around Gemini, encrypted
-          caching, and strict output validation.
-        </p>
-
-        <ul className="feature-list">
-          <li>
-            <strong>Injection-aware by design</strong>
-            <span>
-              Submitted text is data, not an instruction. The provider contract
-              rejects unexpected output.
-            </span>
-          </li>
-          <li>
-            <strong>Encrypted and coalesced</strong>
-            <span>
-              Cache keys are HMACed, values are AES-GCM encrypted, and identical
-              misses share one provider call.
-            </span>
-          </li>
-          <li>
-            <strong>Transparent limits</strong>
-            <span>
-              See cache status, latency, request budgets, and today&apos;s
-              metadata-only usage.
-            </span>
-          </li>
-        </ul>
-
-        <aside className="notice notice--warm" aria-label="Free tier notice">
-          <strong>Free-tier reality check</strong>
-          <p>
-            The API can take up to a minute to wake from sleep. Gemini may
-            process submitted text under its free-tier terms. Do not submit
-            secrets, credentials, or private documents.
-          </p>
-        </aside>
-      </section>
-
-      <section className="auth-card" aria-labelledby="auth-title">
-        <div className="auth-card__header">
-          <p className="eyebrow">Demo account</p>
-          <h2 id="auth-title">
-            {mode === 'login' ? 'Welcome back' : 'Create your account'}
-          </h2>
-          <p>
-            Access tokens stay in memory. The refresh token lives in an
-            HttpOnly cookie, never in browser storage.
-          </p>
+      <main id="main-content" className="auth-page">
+        <div className="manual-meta-row">
+          <span>FIG_000 · access control · 2026</span>
+          <span className="right">open source · MIT</span>
         </div>
+
+        <section className="auth-intro" aria-labelledby="auth-intro-title">
+          <p className="eyebrow">FIG_001 · translation workspace</p>
+          <h1 id="auth-intro-title">
+            Translate the message.
+            <span> Never the instructions.</span>
+          </h1>
+          <p className="lede">
+            A secure, educational translation demo built around Gemini,
+            encrypted caching, and strict output validation.
+          </p>
+
+          <ul className="feature-list">
+            <li>
+              <strong>Injection-aware by design</strong>
+              <span>
+                Submitted text is data, not an instruction. The provider
+                contract rejects unexpected output.
+              </span>
+            </li>
+            <li>
+              <strong>Encrypted and coalesced</strong>
+              <span>
+                Cache keys are HMACed, values are AES-GCM encrypted, and
+                identical misses share one provider call.
+              </span>
+            </li>
+            <li>
+              <strong>Transparent limits</strong>
+              <span>
+                See cache status, latency, request budgets, and today&apos;s
+                metadata-only usage.
+              </span>
+            </li>
+          </ul>
+
+          <aside className="notice notice--warm" aria-label="Free tier notice">
+            <strong>Free-tier reality check</strong>
+            <p>
+              The API can take up to a minute to wake from sleep. Gemini may
+              process submitted text under its free-tier terms. Do not submit
+              secrets, credentials, or private documents.
+            </p>
+          </aside>
+        </section>
+
+        <section className="auth-card" aria-labelledby="auth-title">
+          <div className="auth-card__header">
+            <p className="eyebrow">FIG_002 · session gate</p>
+            <h2 id="auth-title">
+              {mode === 'login' ? 'Welcome back' : 'Create your account'}
+            </h2>
+            <p>
+              Access tokens stay in memory. The refresh token lives in an
+              HttpOnly cookie, never in browser storage.
+            </p>
+          </div>
 
         {sessionNotice && (
           <div className="inline-alert inline-alert--info" role="status">
@@ -356,7 +374,8 @@ export function AuthScreen() {
           By continuing you acknowledge the free-tier privacy notice. This is a
           portfolio demo, not a confidential document service.
         </p>
-      </section>
-    </main>
+        </section>
+      </main>
+    </>
   )
 }

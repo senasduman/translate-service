@@ -150,13 +150,20 @@ export function TranslatorPanel({
     <section className="panel translator-panel" aria-labelledby="translator-title">
       <div className="panel__heading">
         <div>
-          <p className="eyebrow">Gemini, guarded</p>
+          <p className="eyebrow">FIG_002 · gemini, guarded</p>
           <h2 id="translator-title">Translate with guardrails</h2>
         </div>
         <span className="status-dot">
           <span aria-hidden="true" />
           Encrypted cache
         </span>
+      </div>
+
+      <div className="contract-strip" aria-label="Output contract">
+        <span>Input is data</span>
+        <span>JSON only</span>
+        <span>Language locked</span>
+        <span>No-store headers</span>
       </div>
 
       {languagesError && (
@@ -298,7 +305,7 @@ export function TranslatorPanel({
         <div className="translation-result" aria-live="polite">
           <div className="translation-result__header">
             <div>
-              <p className="eyebrow">Translation</p>
+              <p className="eyebrow">FIG_003 · validated output</p>
               <h3>
                 {languageName(languages, result.source_language)}
                 <span aria-hidden="true"> → </span>

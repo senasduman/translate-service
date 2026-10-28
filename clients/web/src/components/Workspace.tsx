@@ -189,6 +189,15 @@ export function Workspace() {
               <a className="masthead-btn" href="/docs">
                 API docs
               </a>
+              <a className="masthead-btn masthead-btn--guide" href="/cli#steps">
+                <span className="masthead-btn__tag" aria-hidden="true">
+                  CLI
+                </span>
+                <span>Use it from your terminal · seven steps</span>
+                <span className="masthead-btn__arrow" aria-hidden="true">
+                  →
+                </span>
+              </a>
             </div>
 
             <div className="masthead-install">

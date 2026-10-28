@@ -7,6 +7,7 @@ const proxy = {
   '/api': { target: apiTarget, changeOrigin: false },
   '/health': { target: apiTarget, changeOrigin: false },
   '/docs': { target: apiTarget, changeOrigin: false },
+  '/cli': { target: apiTarget, changeOrigin: false },
   '/openapi.json': { target: apiTarget, changeOrigin: false },
 }
 

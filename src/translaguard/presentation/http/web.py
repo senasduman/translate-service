@@ -14,11 +14,12 @@ _SPA_EXCLUDED_PREFIXES = (
     "api/",
     "health/",
     "docs/",
+    "cli/",
     "redoc/",
     "openapi.json/",
 )
 _SPA_EXCLUDED_PATHS = frozenset(
-    {"api", "health", "docs", "redoc", "openapi.json"}
+    {"api", "health", "docs", "cli", "redoc", "openapi.json"}
 )
 
 

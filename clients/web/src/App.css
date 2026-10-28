@@ -867,6 +867,51 @@ textarea[aria-invalid="true"] {
   color: var(--bg);
 }
 
+.masthead-btn--guide {
+  grid-column: 1 / -1;
+  justify-content: flex-start;
+  gap: 10px;
+  border-color: var(--rule-soft);
+  background: var(--accent-tint);
+  color: var(--ink);
+  font-size: 0.68rem;
+  letter-spacing: 0.02em;
+  text-align: left;
+}
+
+.masthead-btn--guide:hover,
+.masthead-btn--guide:focus-visible {
+  border-bottom-color: var(--accent);
+  background: var(--accent);
+  color: var(--bg);
+}
+
+.masthead-btn__tag {
+  flex: 0 0 auto;
+  padding: 1px 5px;
+  border: 1px solid currentColor;
+  color: var(--accent);
+  font-size: 0.56rem;
+  letter-spacing: 0.12em;
+  line-height: 1.5;
+}
+
+.masthead-btn--guide:hover .masthead-btn__tag,
+.masthead-btn--guide:focus-visible .masthead-btn__tag {
+  color: var(--bg);
+}
+
+.masthead-btn__arrow {
+  flex: 0 0 auto;
+  margin-left: auto;
+  color: var(--accent);
+}
+
+.masthead-btn--guide:hover .masthead-btn__arrow,
+.masthead-btn--guide:focus-visible .masthead-btn__arrow {
+  color: var(--bg);
+}
+
 .masthead-install {
   margin-top: 6px;
   border: 1px solid var(--rule-soft);

@@ -82,9 +82,9 @@ The project has two complementary learning goals:
 | Learning roadmap | Documented |
 | Architecture decisions | ADR-0001 through ADR-0011 accepted |
 | Backend implementation | HTTP foundation, PostgreSQL/Redis Compose, readiness checks, Alembic migrations, first-party authentication API, authenticated Gemini translation boundary, encrypted Redis cache, token-bucket limits, metadata usage persistence, and experimental Ollaya decision slice implemented |
-| Web application | React demo implemented: registration, login, transparent refresh, same-origin translation, cache/latency/usage indicators, Injection Lab, responsive notice surfaces, CSP, and API-served production assets |
+| Web application | React demo implemented: registration, login, transparent refresh, same-origin translation, cache/latency/usage indicators, Injection Lab, responsive notice surfaces, CSP, and API-served production assets; the dark grid interface, themed `/docs` reference, and step-by-step `/cli` guide share one visual system |
 | CLI | Typer client implemented: login/logout, translate with stdin and file input, languages, usage, OS-keyring credentials, pipe-safe stdout, and stable exit codes; verified end-to-end against a local container |
-| Automated verification | 235 passing tests with 12 deselected integration/live tests; 88.34% branch coverage for the application and domain packages; Ruff, mypy, migration drift checks, warm-cache benchmark, Bandit, pip-audit, Gitleaks, Trivy filesystem and image scans, Docker image build, and Playwright flows active in CI |
+| Automated verification | 238 passing tests with 12 deselected integration/live tests; 88.34% branch coverage for the application and domain packages; Ruff, mypy, migration drift checks, warm-cache benchmark, Bandit, pip-audit, Gitleaks, Trivy filesystem and image scans, Docker image build, and Playwright flows active in CI |
 | Deployment artifacts | Multi-stage Docker image built and smoke-tested locally with migrations and the auth flow; Render Blueprint and a manual GitHub Actions migration workflow implemented; live deployment not yet verified |
 | Open-source readiness | MIT license, contribution guide, code of conduct, security policy, issue/PR templates, changelog, and release process added |
 | Public release | First tagged release not published |
@@ -157,7 +157,11 @@ The browser experience provides:
 - detected-language, cache, latency, rate-limit, and daily-usage indicators;
 - an “Injection Lab” with safe adversarial examples;
 - clear cold-start and Gemini Free Tier privacy notices;
-- responsive, keyboard-accessible forms and live status regions.
+- responsive, keyboard-accessible forms and live status regions;
+- a dark, grid-backed manual layout with self-hosted VT323, JetBrains Mono, and
+  Source Serif 4 fonts, so the production `font-src 'self'` policy holds;
+- a shortcut on the workspace masthead to the seven-step CLI walkthrough at
+  `/cli`.
 
 The React application is compiled into the production container and served by
 FastAPI from the same origin. The access token stays only in JavaScript memory;
@@ -189,6 +193,12 @@ Metadata and diagnostics go to stderr, with `--quiet` and `--json` for scripts.
 Failures use stable exit codes instead of parsed messages. Install it with
 `uv sync --extra cli`; the full contract, exit-code table, and known limitations
 are in [docs/cli.md](docs/cli.md).
+
+The application also serves a designed, step-by-step walkthrough at `/cli`
+(linked from the workspace and the API reference). It covers install, browser
+registration, sign-in, base-URL selection, translation and piping, languages and
+usage, sign-out, exit codes, and limits. Copy buttons are added progressively by
+a same-origin script, so the page keeps the standard Content Security Policy.
 
 Registration stays in the web client because it requires the Turnstile browser
 challenge. Users register in the browser, then sign in from the terminal.
@@ -269,6 +279,11 @@ Implemented in Milestone 4:
 - responsive layouts, keyboard-accessible controls, and live status regions;
 - Vite development proxying plus FastAPI-served production assets;
 - a Content Security Policy compatible with the React bundle and Turnstile;
+- a manual-style redesign with self-hosted fonts and a teal accent;
+- a themed Swagger reference at `/docs` with numbered schemas, local styles, and
+  a dark theme that stays readable down to 320 px;
+- a seven-step CLI guide at `/cli`, served under the standard CSP with
+  progressive copy buttons;
 - Playwright coverage for auth, refresh, logout, translation, storage hygiene,
   the Injection Lab, and mobile overflow.
 
@@ -300,6 +315,8 @@ implemented.
 - Reproducible Python dependencies through `uv`.
 - Database migrations through Alembic.
 - Same-origin web client, external CLI client, and OpenAPI documentation.
+- A designed API reference at `/docs` and a step-by-step CLI guide at `/cli`,
+  both served by the application without a separate docs build.
 - Sanitized structured logs and health checks.
 - Automated linting, typing, tests, dependency checks, and container scanning.
 
@@ -506,7 +523,8 @@ built that way.
 - [Architecture Decision Records](docs/adr/README.md) preserve important choices
   and rejected alternatives.
 - [CLI guide](docs/cli.md) documents install, authentication, stdout/stderr
-  behavior, and exit codes.
+  behavior, and exit codes; the application also serves that walkthrough as a
+  designed page at `/cli` and the API reference at `/docs`.
 - [Deployment guide](docs/deployment.md) covers Neon, Upstash, Turnstile, Gemini,
   Render, migrations, and smoke tests.
 - [Operations runbook](docs/runbook.md) covers cold starts, incidents, secret
@@ -650,6 +668,7 @@ The initial public surfaces are:
 - metadata-only usage: <http://127.0.0.1:8000/api/v1/usage>
 - versioned language list: <http://127.0.0.1:8000/api/v1/languages>
 - interactive API documentation: <http://127.0.0.1:8000/docs>
+- step-by-step CLI guide: <http://127.0.0.1:8000/cli>
 - OpenAPI schema: <http://127.0.0.1:8000/openapi.json>
 - compiled web application: <http://127.0.0.1:8000/> when `WEB_DIST_PATH` points
   to a production build.
@@ -744,9 +763,10 @@ pnpm install
 pnpm dev
 ```
 
-Open <http://127.0.0.1:5173>. Vite proxies `/api`, `/health`, `/docs`, and
-`/openapi.json` to <http://127.0.0.1:8000>, so development stays same-origin from
-the browser's perspective and refresh cookies keep their `/api/v1/auth` path.
+Open <http://127.0.0.1:5173>. Vite proxies `/api`, `/health`, `/docs`, `/cli`,
+and `/openapi.json` to <http://127.0.0.1:8000>, so development stays same-origin
+from the browser's perspective and refresh cookies keep their `/api/v1/auth`
+path.
 
 The client reads public build-time settings from `VITE_*` variables. Copy
 `clients/web/.env.example` to `clients/web/.env.local` when a different Turnstile
@@ -785,7 +805,8 @@ public internet.
 
 FastAPI serves the SPA history fallback at non-API paths, hashed assets with a
 long-lived immutable cache policy, and `index.html` with `no-cache`. Unknown
-`/api`, `/health`, `/docs`, and `/openapi.json` paths never fall back to the SPA.
+`/api`, `/health`, `/docs`, `/cli`, and `/openapi.json` paths never fall back to
+the SPA.
 The root `Dockerfile` builds the React app in a Node stage, copies the assets
 into the Python runtime image, and sets `WEB_DIST_PATH=/app/web`:
 
@@ -919,6 +940,9 @@ Deployment and operations entry points:
       same-origin translation, cache/latency/usage indicators, Injection Lab,
       responsive notices, CSP, Playwright flows, and API-served production
       assets verified in CI).
+- [x] Redesign the browser client and the API reference in one dark manual style
+      with self-hosted fonts, and publish a step-by-step CLI guide at `/cli`
+      linked from the workspace masthead, the API reference, and the footer.
 - [x] Build the Typer CLI (login/logout, translation from an argument, stdin, or
       file, languages, usage, OS-keyring refresh credentials, pipe-safe stdout,
       stable exit codes, and mocked-transport command tests).

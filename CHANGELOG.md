@@ -23,6 +23,12 @@ No version has been tagged or published yet. The first planned release is
 - Manual, serialized GitHub Actions migration workflow and ADR-0011.
 - Deployment guide, operations runbook, benchmark report, and measured-impact
   notes.
+- Designed API reference at `/docs` with numbered schemas, local fonts, a search
+  field, and a responsive dark theme.
+- Step-by-step CLI guide at `/cli` with a command map, seven walkthrough steps,
+  an exit-code table, limits, and copy buttons.
+- A CLI guide shortcut on the workspace masthead, plus links from the API
+  reference and the site footer.
 
 ### Changed
 

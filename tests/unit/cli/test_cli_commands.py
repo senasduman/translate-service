@@ -569,6 +569,9 @@ def test_logout_revokes_the_session_and_deletes_the_credential(
 
 
 def test_logout_without_a_session_is_a_no_op(wire, store) -> None:
+    # Install the in-memory credential store even though this command should
+    # make no HTTP request. Without this, the test falls through to the OS keyring.
+    wire(lambda request: httpx.Response(500))
     result = runner.invoke(cli_main.app, ["logout", "--base-url", ACCOUNT])
 
     assert result.exit_code == 0

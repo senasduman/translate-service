@@ -170,6 +170,10 @@ cross-origin token and cookie complexity. Production builds include a restrictiv
 Content Security Policy that permits the bundle and Cloudflare Turnstile while
 disallowing framing and inline scripts.
 
+![TranslaGuard local sign-in screen](docs/images/translaguard-local.png)
+
+*Local web client served by FastAPI.*
+
 ### 2. Command-line interface
 
 The Typer CLI supports terminal-based and scriptable use:
@@ -622,11 +626,12 @@ so configuration mistakes do not pass silently. Preserve any real secret values
 locally while migrating and never add `.env` to Git.
 
 Translation is disabled by default and returns `503 TRANSLATION_UNAVAILABLE`.
-To enable it, set `GEMINI_ENABLED=true` and add a Gemini Developer API key to
-`GEMINI_API_KEY`. The default model is `gemini-3.8-flash`, with a 60-second
-provider timeout and an 8,192-token output cap. Model, timeout, and cap are
-configuration. The API key belongs only in the server-side `.env` or a secret
-manager; never expose it to the browser or commit it. Gemini Free Tier content
+The default provider is Gemini: set `GEMINI_ENABLED=true` and add a Gemini API
+key to `GEMINI_API_KEY`. To select Groq instead, set
+`TRANSLATION_PROVIDER=groq` and add the server-side key to `GROQ_API_KEY`.
+Groq defaults to `qwen/qwen3.8-27b`; both providers have configurable models,
+timeouts, and output-token limits. Provider selection and all keys stay on the
+server; never expose them to the browser or commit them. Gemini Free Tier content
 may be used by Google to improve its products, so do not submit secrets,
 regulated data, or personally identifiable information. Startup also requires
 the separate `CACHE_HMAC_KEY` and `CACHE_ENCRYPTION_KEY` values; each must be

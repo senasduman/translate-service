@@ -21,6 +21,9 @@ class DecisionMode(StrEnum):
     ENFORCE = "enforce"
 
 
+TranslationProviderName = Literal["disabled", "gemini", "groq"]
+
+
 class Settings(BaseSettings):
     """Immutable and validated server-side configuration."""
 
@@ -69,6 +72,11 @@ class Settings(BaseSettings):
     gemini_model: str = "gemini-3.8-flash"
     gemini_timeout_seconds: float = 60.0
     gemini_max_output_tokens: int = 8_192
+    translation_provider: TranslationProviderName | None = None
+    groq_api_key: SecretStr | None = None
+    groq_model: str = "qwen/qwen3.8-27b"
+    groq_timeout_seconds: float = 60.0
+    groq_max_completion_tokens: int = 8_192
 
     translation_cache_ttl_seconds: int = 86_400
     translation_lock_ttl_seconds: int = 240
@@ -190,8 +198,21 @@ class Settings(BaseSettings):
             raise ValueError(
                 "GEMINI_MAX_OUTPUT_TOKENS must be between 1 and 65536"
             )
-        if self.gemini_enabled and self._secret_is_missing(self.gemini_api_key):
+        provider = self.selected_translation_provider
+        if provider == "gemini" and self._secret_is_missing(self.gemini_api_key):
             raise ValueError("GEMINI_API_KEY is required when GEMINI_ENABLED is true")
+        if not self.groq_model.strip():
+            raise ValueError("GROQ_MODEL must not be empty")
+        if not 0 < self.groq_timeout_seconds <= 120:
+            raise ValueError(
+                "GROQ_TIMEOUT_SECONDS must be greater than 0 and at most 120"
+            )
+        if not 1 <= self.groq_max_completion_tokens <= 65_536:
+            raise ValueError(
+                "GROQ_MAX_COMPLETION_TOKENS must be between 1 and 65536"
+            )
+        if provider == "groq" and self._secret_is_missing(self.groq_api_key):
+            raise ValueError("GROQ_API_KEY is required when TRANSLATION_PROVIDER=groq")
 
         if self.decision_enabled and self._secret_is_missing(self.decision_api_key):
             raise ValueError(
@@ -207,6 +228,14 @@ class Settings(BaseSettings):
             raise ValueError("DECISION_MODEL must not be empty")
 
         return self
+
+    @property
+    def selected_translation_provider(self) -> TranslationProviderName:
+        """Resolve an explicit provider or preserve legacy Gemini configuration."""
+
+        if self.translation_provider is not None:
+            return self.translation_provider
+        return "gemini" if self.gemini_enabled else "disabled"
 
     @property
     def cache_hmac_key_bytes(self) -> bytes:

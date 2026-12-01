@@ -9,6 +9,9 @@ from translaguard.infrastructure.gemini_translation_provider import (
     DisabledTranslationProvider,
     GeminiTranslationProvider,
 )
+from translaguard.infrastructure.groq_translation_provider import (
+    GroqTranslationProvider,
+)
 from translaguard.infrastructure.settings import Settings
 from translaguard.infrastructure.translation_provider_factory import (
     build_translation_provider,
@@ -69,4 +72,22 @@ async def test_enabled_gemini_builds_the_configured_adapter() -> None:
     assert isinstance(provider, GeminiTranslationProvider)
     assert provider.provider == "gemini"
     assert provider.model == "gemini-test"
+    await provider.aclose()
+
+
+@pytest.mark.asyncio
+async def test_selected_groq_builds_the_configured_adapter() -> None:
+    provider = build_translation_provider(
+        build_settings(
+            translation_provider="groq",
+            groq_api_key="test-key",
+            groq_model="qwen-test",
+            groq_timeout_seconds=3.5,
+            groq_max_completion_tokens=1234,
+        )
+    )
+
+    assert isinstance(provider, GroqTranslationProvider)
+    assert provider.provider == "groq"
+    assert provider.model == "qwen-test"
     await provider.aclose()

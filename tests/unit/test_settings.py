@@ -69,6 +69,7 @@ def test_requires_database_and_redis_urls(
 def test_hides_secrets_in_representation() -> None:
     settings = build_settings(
         gemini_api_key="gemini-secret-value",
+        groq_api_key="groq-secret-value",
         decision_api_key="decision-secret-value",
         turnstile_secret_key="turnstile-secret-value",
     )
@@ -76,6 +77,7 @@ def test_hides_secrets_in_representation() -> None:
     representation = repr(settings)
 
     assert "gemini-secret-value" not in representation
+    assert "groq-secret-value" not in representation
     assert "decision-secret-value" not in representation
     assert "turnstile-secret-value" not in representation
     assert TEST_CACHE_HMAC_KEY not in representation
@@ -147,6 +149,11 @@ def test_requires_gemini_key_when_gemini_is_enabled() -> None:
         build_settings(gemini_enabled=True)
 
 
+def test_requires_groq_key_when_groq_is_selected() -> None:
+    with pytest.raises(ValidationError, match="GROQ_API_KEY"):
+        build_settings(translation_provider="groq")
+
+
 def test_rejects_invalid_gemini_limits() -> None:
     with pytest.raises(ValidationError, match="GEMINI_MODEL"):
         build_settings(gemini_model=" ")
@@ -156,6 +163,17 @@ def test_rejects_invalid_gemini_limits() -> None:
 
     with pytest.raises(ValidationError, match="GEMINI_MAX_OUTPUT_TOKENS"):
         build_settings(gemini_max_output_tokens=0)
+
+
+def test_rejects_invalid_groq_limits() -> None:
+    with pytest.raises(ValidationError, match="GROQ_MODEL"):
+        build_settings(groq_model=" ")
+
+    with pytest.raises(ValidationError, match="GROQ_TIMEOUT_SECONDS"):
+        build_settings(groq_timeout_seconds=0)
+
+    with pytest.raises(ValidationError, match="GROQ_MAX_COMPLETION_TOKENS"):
+        build_settings(groq_max_completion_tokens=0)
 
 
 def test_rejects_invalid_cache_keys() -> None:
